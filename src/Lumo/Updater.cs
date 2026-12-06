@@ -57,7 +57,8 @@ namespace Lumo
             try
             {
                 var info = await FromReleasesAsync() ?? await FromRepoFileAsync();
-                if (info == null) return (Result.NoReleases, null);
+                if (info == null) { Log("nenhuma versão publicada"); return (Result.NoReleases, null); }
+                Log($"instalada {CurrentText}, mais nova {info.Version}");
                 if (info.Version <= Current || info.Url == null) return (Result.UpToDate, info);
                 return (Result.Found, info);
             }

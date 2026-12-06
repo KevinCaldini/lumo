@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -630,7 +631,8 @@ namespace Lumo
 
         void BuildUpdates()
         {
-            var status = new TextBlock { FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 6, 0, 0) };
+            var status = new InfoBar { IsClosable = false, IsOpen = false, Margin = new Thickness(0, 0, 0, 3) };
+            void Say(string title, string msg, InfoBarSeverity sev) { status.Title = title; status.Message = msg; status.Severity = sev; status.IsOpen = true; }
             var progress = new ProgressBar { Height = 4, IsIndeterminate = true, Visibility = Visibility.Collapsed, Margin = new Thickness(4, 6, 4, 0) };
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
             var check = new Button { Content = "Procurar atualizações", Icon = new SymbolIcon { Symbol = SymbolRegular.ArrowSync24 } };
@@ -644,34 +646,45 @@ namespace Lumo
             {
                 install.Content = "Instalar " + info.Version.ToString(3);
                 install.Visibility = Visibility.Visible;
-                status.Text = "A versão " + info.Version.ToString(3) + " já foi baixada. Clique em Instalar: o Lumo fecha, atualiza e abre de novo sozinho.";
+                Say("Versão " + info.Version.ToString(3) + " pronta", "Clique em Instalar: o Lumo fecha, atualiza e abre de novo sozinho.", InfoBarSeverity.Success);
             }
             if (Updater.Ready != null) ShowReady(Updater.Ready);
 
             check.Click += async (s, e) =>
             {
-                check.IsEnabled = false; install.Visibility = Visibility.Collapsed;
-                progress.Visibility = Visibility.Visible;
-                status.Text = "Procurando...";
-                var (r, info) = await Updater.CheckAsync();
-                switch (r)
+                try
                 {
-                    case Updater.Result.UpToDate: status.Text = "Você já tem a versão mais nova."; break;
-                    case Updater.Result.NoReleases: status.Text = "Ainda não há versões publicadas no GitHub."; break;
-                    case Updater.Result.Offline: status.Text = "Não foi possível falar com o GitHub. Confira a internet e tente de novo."; break;
-                    case Updater.Result.Found:
-                        status.Text = "Baixando a versão " + info.Version.ToString(3) + "...";
-                        if (await Updater.DownloadAsync(info)) ShowReady(info);
-                        else status.Text = "Não foi possível baixar a versão " + info.Version.ToString(3) + ". Tente de novo mais tarde.";
-                        break;
+                    check.IsEnabled = false; install.Visibility = Visibility.Collapsed;
+                    progress.Visibility = Visibility.Visible;
+                    Say("Procurando...", "Conferindo a versão mais nova no GitHub.", InfoBarSeverity.Informational);
+                    var minWait = Task.Delay(700);
+                    var (r, info) = await Updater.CheckAsync();
+                    await minWait;
+                    switch (r)
+                    {
+                        case Updater.Result.UpToDate: Say("Você já tem a versão mais nova", "Lumo " + Updater.CurrentText + " é a última versão lançada.", InfoBarSeverity.Success); break;
+                        case Updater.Result.NoReleases: Say("Nenhuma versão encontrada", "Ainda não há versões publicadas no GitHub.", InfoBarSeverity.Warning); break;
+                        case Updater.Result.Offline: Say("Sem conexão com o GitHub", "Confira a internet e tente de novo.", InfoBarSeverity.Error); break;
+                        case Updater.Result.Found:
+                            Say("Baixando a versão " + info.Version.ToString(3) + "...", "Isso leva alguns segundos.", InfoBarSeverity.Informational);
+                            if (await Updater.DownloadAsync(info)) ShowReady(info);
+                            else Say("Não foi possível baixar", "A versão " + info.Version.ToString(3) + " existe, mas o download falhou. Tente de novo mais tarde.", InfoBarSeverity.Error);
+                            break;
+                    }
+                    progress.Visibility = Visibility.Collapsed;
+                    check.IsEnabled = true;
                 }
-                progress.Visibility = Visibility.Collapsed;
-                check.IsEnabled = true;
+                catch (Exception ex)
+                {
+                    App.Log(ex);
+                    progress.Visibility = Visibility.Collapsed; check.IsEnabled = true;
+                    Say("Algo deu errado", ex.Message, InfoBarSeverity.Error);
+                }
             };
             install.Click += (s, e) =>
             {
-                if (Updater.Install()) status.Text = "Instalando... o Lumo vai fechar e abrir de novo sozinho.";
-                else status.Text = "A instalação foi cancelada.";
+                if (Updater.Install()) Say("Instalando...", "O Lumo vai fechar e abrir de novo sozinho.", InfoBarSeverity.Informational);
+                else Say("Instalação cancelada", "Clique em Instalar para tentar de novo.", InfoBarSeverity.Warning);
             };
 
             Card("Atualizar sozinho", "Quando sai uma versão nova, o Lumo baixa em segundo plano e avisa perto do relógio. É só clicar para atualizar.",

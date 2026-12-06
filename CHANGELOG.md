@@ -1,5 +1,8 @@
 # Notas de atualização do Lumo
 
+## 1.3.2
+- O resultado de "Procurar atualizações" agora aparece num aviso bem visível: procurando, já está na versão mais nova, baixando, pronta para instalar ou erro.
+
 ## 1.3.1
 - As notas de atualização nas configurações mostram só a versão mais nova. O histórico completo fica no GitHub, pelo botão "Abrir o Lumo no GitHub".
 
