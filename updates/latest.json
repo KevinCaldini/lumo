@@ -1,5 +1,5 @@
 {
-  "version": "1.2.3",
-  "file": "Lumo-Instalador-1.2.3.exe",
-  "notes": "- Nos temas com desfoque, o arredondamento virou uma lista: Retos, Pequenos ou Padrão do Windows 11"
+  "version": "1.2.4",
+  "file": "Lumo-Instalador-1.2.4.exe",
+  "notes": "- Corrigido: uma linha vazia deixava a barra larga demais no modo automático"
 }

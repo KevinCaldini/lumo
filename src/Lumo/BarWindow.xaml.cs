@@ -155,7 +155,7 @@ namespace Lumo
             double w = 0;
             foreach (var it in S.Rows[rowIndex].Items)
                 w += it.Kind == ItemKind.Divider ? st.DividerWidth : st.IconSize + st.IconSpacing;
-            if (S.Rows[rowIndex].Items.Count == 0) w = 360;
+            if (S.Rows[rowIndex].Items.Count == 0) w = 340;
             return w + st.Padding * 2;
         }
 
@@ -168,7 +168,10 @@ namespace Lumo
         Size BarSize()
         {
             double w, h;
-            IEnumerable<int> rows = S.SameWidthAllRows ? Enumerable.Range(0, S.Rows.Count) : new[] { S.CurrentRow };
+            // Linhas vazias não contam para a largura (só a linha atual, se ela estiver vazia)
+            IEnumerable<int> rows = S.SameWidthAllRows
+                ? Enumerable.Range(0, S.Rows.Count).Where(i => i == S.CurrentRow || S.Rows[i].Items.Count > 0).ToList()
+                : new List<int> { S.CurrentRow };
             if (S.WidthMode == SizeMode.Fixed) w = S.FixedWidth;
             else w = Math.Max(S.MinWidth, rows.Max(RowContentWidth) + DotsWidth);
             if (S.HeightMode == SizeMode.Fixed) h = S.FixedHeight;
