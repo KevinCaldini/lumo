@@ -1,5 +1,6 @@
 {
-  "version": "1.2.8",
-  "file": "Lumo-Instalador-1.2.8.exe",
-  "notes": "- Ícones de atalhos (Steam, Epic etc.) agora preenchem o espaço, sem moldura branca"
+  "version": "1.3.0",
+  "file": "Lumo-Instalador-1.3.0.exe",
+  "sha256": "1ecf9b92b550552941f8b70cbcf86aed606e97d9799c5cc8c8d589d4b99a94b1",
+  "notes": "- O Lumo agora se atualiza sozinho pelo GitHub\n- Botão Procurar atualizações e opção Atualizar sozinho\n- Notas de atualização dentro do aplicativo"
 }
