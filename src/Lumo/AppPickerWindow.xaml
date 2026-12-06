@@ -1,0 +1,42 @@
+<ui:FluentWindow x:Class="Lumo.AppPickerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Adicionar aplicativos" Width="520" Height="640" MinWidth="420" MinHeight="420"
+        WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True"
+        WindowBackdropType="Mica" WindowCornerPreference="Round">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ui:TitleBar Title="Adicionar aplicativos" ShowMaximize="False" ShowMinimize="False" />
+        <ui:TextBox x:Name="SearchBox" Grid.Row="1" Margin="16,8,16,8" PlaceholderText="Pesquisar aplicativo..." Icon="{ui:SymbolIcon Search24}" />
+        <Grid Grid.Row="2" Margin="16,0,16,0">
+            <ListBox x:Name="AppList" SelectionMode="Multiple" Background="Transparent" BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Margin="2,3">
+                            <Image Source="{Binding Icon}" Width="28" Height="28" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontSize="14" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <ui:ProgressRing x:Name="Loading" IsIndeterminate="True" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+        <Grid Grid.Row="3" Margin="16,12,16,16">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <ui:Button x:Name="BrowseFile" Content="Procurar arquivo..." Icon="{ui:SymbolIcon DocumentAdd24}" Margin="0,0,8,0" />
+                <ui:Button x:Name="BrowseFolder" Content="Pasta..." Icon="{ui:SymbolIcon FolderOpen24}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <ui:Button x:Name="CancelBtn" Content="Cancelar" Margin="0,0,8,0" />
+                <ui:Button x:Name="AddBtn" Content="Adicionar" Appearance="Primary" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>
