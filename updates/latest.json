@@ -1,5 +1,5 @@
 {
-  "version": "1.2.4",
-  "file": "Lumo-Instalador-1.2.4.exe",
-  "notes": "- Corrigido: uma linha vazia deixava a barra larga demais no modo automático"
+  "version": "1.2.5",
+  "file": "Lumo-Instalador-1.2.5.exe",
+  "notes": "- Largura e Altura agora em uma opção só: o valor em px aparece quando você escolhe Fixa"
 }

@@ -530,16 +530,36 @@ namespace Lumo
         {
             Header("Tamanho e posição");
             SubHeader("Tamanho");
-            CardControl fixedW = null, fixedH = null;
-            Card("Largura", "Automática cresce conforme você adiciona atalhos.", SymbolRegular.ResizeLarge24, Combo(new (SizeMode, string)[] { (SizeMode.Auto, "Automática"), (SizeMode.Fixed, "Fixa") }, S.WidthMode,
-                v => { S.WidthMode = v; fixedW.IsEnabled = v == SizeMode.Fixed; Apply(false); }));
-            fixedW = Card("Largura fixa", null, SymbolRegular.ResizeLarge24, SliderControl(80, 3840, S.FixedWidth, " px", v => { S.FixedWidth = (int)v; Apply(false); }, 2));
-            fixedW.IsEnabled = S.WidthMode == SizeMode.Fixed;
-            Card("Largura mínima", "A barra nunca fica menor que isso (no modo automático).", SymbolRegular.ResizeLarge24, SliderControl(40, 2000, S.MinWidth, " px", v => { S.MinWidth = (int)v; Apply(false); }, 2));
-            Card("Altura", "Automática se ajusta ao tamanho dos ícones.", SymbolRegular.ResizeLarge24, Combo(new (SizeMode, string)[] { (SizeMode.Auto, "Automática"), (SizeMode.Fixed, "Fixa") }, S.HeightMode,
-                v => { S.HeightMode = v; fixedH.IsEnabled = v == SizeMode.Fixed; Apply(false); }));
-            fixedH = Card("Altura fixa", null, SymbolRegular.ResizeLarge24, SliderControl(24, 400, S.FixedHeight, " px", v => { S.FixedHeight = (int)v; Apply(false); }));
-            fixedH.IsEnabled = S.HeightMode == SizeMode.Fixed;
+            // Largura: o valor em px só aparece quando "Fixa" está selecionada
+            var wSlider = SliderControl(80, 3840, S.FixedWidth, " px", v => { S.FixedWidth = (int)v; Apply(false); }, 2);
+            ((FrameworkElement)wSlider).Margin = new Thickness(0, 0, 12, 0);
+            wSlider.Visibility = S.WidthMode == SizeMode.Fixed ? Visibility.Visible : Visibility.Collapsed;
+            CardControl minW = null;
+            var wCombo = Combo(new (SizeMode, string)[] { (SizeMode.Auto, "Automática"), (SizeMode.Fixed, "Fixa") }, S.WidthMode,
+                v =>
+                {
+                    S.WidthMode = v;
+                    wSlider.Visibility = v == SizeMode.Fixed ? Visibility.Visible : Visibility.Collapsed;
+                    minW.Visibility = v == SizeMode.Auto ? Visibility.Visible : Visibility.Collapsed;
+                    Apply(false);
+                });
+            wCombo.MinWidth = 150;
+            var wRow = new StackPanel { Orientation = Orientation.Horizontal };
+            wRow.Children.Add(wSlider); wRow.Children.Add(wCombo);
+            Card("Largura", "Automática cresce conforme você adiciona atalhos.", SymbolRegular.ResizeLarge24, wRow);
+            minW = Card("Largura mínima", "A barra nunca fica menor que isso.", SymbolRegular.ResizeLarge24, SliderControl(40, 2000, S.MinWidth, " px", v => { S.MinWidth = (int)v; Apply(false); }, 2));
+            minW.Visibility = S.WidthMode == SizeMode.Auto ? Visibility.Visible : Visibility.Collapsed;
+
+            // Altura: mesma ideia
+            var hSlider = SliderControl(24, 400, S.FixedHeight, " px", v => { S.FixedHeight = (int)v; Apply(false); });
+            ((FrameworkElement)hSlider).Margin = new Thickness(0, 0, 12, 0);
+            hSlider.Visibility = S.HeightMode == SizeMode.Fixed ? Visibility.Visible : Visibility.Collapsed;
+            var hCombo = Combo(new (SizeMode, string)[] { (SizeMode.Auto, "Automática"), (SizeMode.Fixed, "Fixa") }, S.HeightMode,
+                v => { S.HeightMode = v; hSlider.Visibility = v == SizeMode.Fixed ? Visibility.Visible : Visibility.Collapsed; Apply(false); });
+            hCombo.MinWidth = 150;
+            var hRow = new StackPanel { Orientation = Orientation.Horizontal };
+            hRow.Children.Add(hSlider); hRow.Children.Add(hCombo);
+            Card("Altura", "Automática se ajusta ao tamanho dos ícones.", SymbolRegular.ResizeLarge24, hRow);
             Card("Alinhamento dos ícones", "Onde os ícones ficam quando sobra espaço na barra.", SymbolRegular.TextAlignJustify24, Combo(new (ItemAlign, string)[] { (ItemAlign.Left, "Esquerda"), (ItemAlign.Center, "Centro"), (ItemAlign.Right, "Direita") }, S.Align,
                 v => { S.Align = v; Apply(); }));
 

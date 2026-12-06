@@ -4,7 +4,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !define APPNAME "Lumo"
-!define VERSION "1.2.4"
+!define VERSION "1.2.5"
 !define PUBLISHER "Lumo"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lumo"
 
