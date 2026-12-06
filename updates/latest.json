@@ -1,5 +1,5 @@
 {
-  "version": "1.2.2",
-  "file": "Lumo-Instalador-1.2.2.exe",
-  "notes": "- Transparência dos temas com desfoque agora funciona em toda a faixa do controle"
+  "version": "1.2.3",
+  "file": "Lumo-Instalador-1.2.3.exe",
+  "notes": "- Nos temas com desfoque, o arredondamento virou uma lista: Retos, Pequenos ou Padrão do Windows 11"
 }

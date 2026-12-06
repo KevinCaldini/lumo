@@ -316,10 +316,18 @@ namespace Lumo
                 ColorControl(GetStyle<string>(nameof(BarStyle.BackgroundColor)), v => SetStyle(nameof(BarStyle.BackgroundColor), v)), nameof(BarStyle.BackgroundColor));
             StyleSlider("Transparência", "0% = cor totalmente sólida, 100% = só o efeito do tema.", SymbolRegular.Eye24, nameof(BarStyle.Transparency), 0, 100, "%");
             bool blur = GetStyle<BarTheme>(nameof(BarStyle.Theme)) is not (BarTheme.Solid or BarTheme.Transparent);
-            StyleSlider("Arredondamento das bordas", blur
-                    ? "Com desfoque, o Windows só permite 3 tipos de canto: 0% = reto, até 20% = pequeno, acima = padrão do Windows 11. Para arredondar livremente (até pílula), use o tema Sólido ou Transparente."
-                    : "0% = cantos retos, 100% = formato de pílula.",
-                SymbolRegular.CircleSmall24, nameof(BarStyle.CornerRoundness), 0, 100, "%");
+            if (blur)
+            {
+                int cur = BarWindow.BlurCornerMode(GetStyle<int>(nameof(BarStyle.CornerRoundness)));
+                int curVal = cur == 2 ? 40 : cur == 3 ? 10 : 0;
+                Card("Cantos", "Com desfoque, o Windows 11 oferece estes 3 tipos de canto. Para arredondar livremente (até formato de pílula), use o tema Sólido ou Transparente.",
+                    SymbolRegular.CircleSmall24,
+                    Combo(new (int, string)[] { (0, "Retos"), (10, "Pequenos"), (40, "Padrão do Windows 11") }, curVal,
+                        v => SetStyle(nameof(BarStyle.CornerRoundness), v)),
+                    nameof(BarStyle.CornerRoundness));
+            }
+            else
+                StyleSlider("Arredondamento das bordas", "0% = cantos retos, 100% = formato de pílula.", SymbolRegular.CircleSmall24, nameof(BarStyle.CornerRoundness), 0, 100, "%");
             StyleToggle("Mostrar contorno", "Uma linha fina e clara em volta da barra.", SymbolRegular.Board24, nameof(BarStyle.ShowBorder));
             StyleSlider("Intensidade do contorno", null, SymbolRegular.Board24, nameof(BarStyle.BorderOpacity), 0, 100, "%");
         }
