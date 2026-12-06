@@ -97,22 +97,26 @@ namespace Lumo
 
         async void CheckUpdatesInBackground()
         {
-            if (!Updater.HasToken) return;
+            Updater.RemoveOldToken();
+            Updater.UpdateReady += info => Dispatcher.Invoke(() => AnnounceUpdate(info));
+            if (!Settings.AutoUpdate) return;
             await Task.Delay(TimeSpan.FromSeconds(20));
-            try
+            try { await Updater.BackgroundCheckAsync(); } catch { }
+        }
+
+        bool _balloonHooked;
+        async void AnnounceUpdate(UpdateInfo info)
+        {
+            if (_tray == null) return;
+            bool wasVisible = _tray.Visible;
+            _tray.Visible = true;
+            if (!_balloonHooked)
             {
-                var info = await Updater.CheckAsync();
-                if (info != null && _tray != null)
-                {
-                    bool wasVisible = _tray.Visible;
-                    _tray.Visible = true;
-                    _tray.BalloonTipClicked += (s, a) => OpenSettings();
-                    _tray.ShowBalloonTip(8000, "Lumo " + info.Version.ToString(3) + " disponível", "Abra Configurações → Sistema para atualizar.", Forms.ToolTipIcon.Info);
-                    if (!wasVisible) await Task.Delay(9000);
-                    _tray.Visible = Settings.TrayIcon;
-                }
+                _balloonHooked = true;
+                _tray.BalloonTipClicked += (s, a) => { if (Updater.Ready != null) Updater.Install(); };
             }
-            catch { }
+            _tray.ShowBalloonTip(10000, "Lumo " + info.Version.ToString(3) + " pronto", "Clique aqui para atualizar. Leva poucos segundos.", Forms.ToolTipIcon.Info);
+            if (!wasVisible) { await Task.Delay(11000); _tray.Visible = Settings.TrayIcon; }
         }
 
         public void UpdateTray() { if (_tray != null) _tray.Visible = Settings.TrayIcon; }

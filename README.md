@@ -1,28 +1,41 @@
-# Lumo
+<p align="center"><img src="src/Lumo/Assets/lumo.png" width="96" alt="Lumo"></p>
 
-Barra flutuante de atalhos para o Windows 11, com visual integrado ao sistema.
+<h1 align="center">Lumo</h1>
+<p align="center">Barra flutuante de atalhos para o Windows 11, com o visual do próprio sistema.</p>
 
-- Atalhos e divisores (arrastar e soltar, reordenar arrastando)
-- Várias linhas de atalhos, trocadas pela rodinha do mouse (bolinhas indicadoras à esquerda)
-- Design geral + design próprio por linha (herda o geral até ser editado)
-- Temas: Mica, Mica Alt, Acrílico, Vidro, Fosco, Transparente, Sólido
-- Cor, transparência, arredondamento, tamanho dos ícones, espaçamento, largura/altura fixa ou automática
-- Posição na tela em %, monitor, "só no desktop" ou "sempre por cima"
-- Animações ao passar o mouse e ao clicar, com intensidade e velocidade
-- Iniciar com o Windows, ícone na bandeja
-- Atualização pelo próprio app (Configurações → Sistema), a partir dos Releases deste repositório
+## Como funciona
 
-## Estrutura
+Arraste aplicativos, arquivos ou pastas para a barra e eles viram atalhos. Clique com o botão direito numa parte vazia da barra para abrir as **Configurações**.
 
-- `src/Lumo` — app WPF (.NET 10, WPF-UI)
-- `installer/lumo.nsi` — instalador NSIS (Arquivos de Programas, Menu Iniciar, desinstalador)
-- `build.sh` — compila o app e gera o instalador
+- Atalhos e divisores, reordenados arrastando
+- Várias linhas de atalhos, trocadas pela rodinha do mouse, com bolinhas indicadoras (cor, formato e tamanho à sua escolha)
+- Design geral para todas as linhas, ou um design próprio por linha
+- Temas: Mica, Mica Alt, Acrílico, Vidro, Fosco, Transparente e Sólido
+- Cor, transparência, cantos arredondados, tamanho dos ícones e espaçamento
+- Largura e altura automáticas (com mínimo) ou fixas
+- Posição na tela em %, escolha do monitor, só na área de trabalho ou sempre por cima
+- Animações ao passar o mouse, ao clicar, ao abrir e ao trocar de linha
+- Abre junto com o Windows e se atualiza sozinho
 
-## Publicar uma versão nova
+## Baixar
 
-1. Aumente `<Version>` em `src/Lumo/Lumo.csproj` e `VERSION` em `installer/lumo.nsi`.
-2. Rode `./build.sh`.
-3. Copie `installer/Lumo-Instalador.exe` para `updates/Lumo-Instalador-X.Y.Z.exe` e atualize `updates/latest.json` (version, file, notes).
-4. Faça commit e push na `main`.
+Baixe o instalador mais novo em **[Releases](../../releases/latest)** (`Lumo-Instalador-X.Y.Z.exe`) e abra.
+O Lumo é instalado em Arquivos de Programas, aparece no Menu Iniciar e pode ser removido em Configurações do Windows > Aplicativos.
+Se o PC não tiver o .NET 10 Desktop Runtime, o instalador baixa sozinho.
 
-O botão "Verificar atualizações" lê `updates/latest.json` pela API do GitHub usando a chave de acesso (fine-grained token, somente leitura de Contents deste repositório), que fica salva no PC criptografada com DPAPI.
+## Notas de atualização
+
+Veja o [CHANGELOG.md](CHANGELOG.md) ou, no Lumo, **Configurações > Sistema > Notas de atualização**.
+
+## Para quem programa
+
+- C# / WPF, .NET 10 com [WPF-UI](https://github.com/lepoco/wpfui) (`src/Lumo`)
+- Instalador com NSIS (`installer/lumo.nsi`)
+- `./build.sh` gera `publish/Lumo.exe` e `installer/Lumo-Instalador-X.Y.Z.exe` (precisa do .NET SDK 10 e do `makensis`)
+
+Para lançar uma versão: aumente `<Version>` em `src/Lumo/Lumo.csproj`, escreva as notas no `CHANGELOG.md`, rode `./build.sh`, copie o instalador para `updates/` e atualize `updates/latest.json`. Ao enviar para a `main`, o GitHub Actions cria o Release com o instalador.
+O app procura a versão nova nos Releases e, se não achar, em `updates/latest.json`.
+
+## Licença
+
+[MIT](LICENSE)

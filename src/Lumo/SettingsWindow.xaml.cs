@@ -631,67 +631,75 @@ namespace Lumo
         void BuildUpdates()
         {
             var status = new TextBlock { FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 6, 0, 0) };
-            var progress = new ProgressBar { Height = 4, Minimum = 0, Maximum = 1, Visibility = Visibility.Collapsed, Margin = new Thickness(4, 6, 4, 0) };
+            var progress = new ProgressBar { Height = 4, IsIndeterminate = true, Visibility = Visibility.Collapsed, Margin = new Thickness(4, 6, 4, 0) };
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
-            var check = new Button { Content = "Verificar atualizações", Icon = new SymbolIcon { Symbol = SymbolRegular.ArrowSync24 }, Appearance = ControlAppearance.Primary };
-            var install = new Button { Content = "Instalar", Icon = new SymbolIcon { Symbol = SymbolRegular.ArrowDown24 }, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
+            var check = new Button { Content = "Procurar atualizações", Icon = new SymbolIcon { Symbol = SymbolRegular.ArrowSync24 } };
+            var install = new Button { Content = "Instalar", Icon = new SymbolIcon { Symbol = SymbolRegular.ArrowDown24 }, Appearance = ControlAppearance.Primary, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
             actions.Children.Add(check); actions.Children.Add(install);
-            Card("Versão " + Updater.CurrentVersion.ToString(3), Updater.HasToken ? "Procura versões novas no GitHub." : "Primeiro cole a chave de acesso do GitHub logo abaixo.", SymbolRegular.ArrowSync24, actions);
+            Card("Lumo " + Updater.CurrentText, "Procura versões novas no GitHub do Lumo.", SymbolRegular.ArrowSync24, actions);
             Page.Children.Add(progress);
             Page.Children.Add(status);
 
-            Updater.UpdateInfo found = null;
+            void ShowReady(UpdateInfo info)
+            {
+                install.Content = "Instalar " + info.Version.ToString(3);
+                install.Visibility = Visibility.Visible;
+                status.Text = "A versão " + info.Version.ToString(3) + " já foi baixada. Clique em Instalar: o Lumo fecha, atualiza e abre de novo sozinho.";
+            }
+            if (Updater.Ready != null) ShowReady(Updater.Ready);
+
             check.Click += async (s, e) =>
             {
                 check.IsEnabled = false; install.Visibility = Visibility.Collapsed;
+                progress.Visibility = Visibility.Visible;
                 status.Text = "Procurando...";
-                try
+                var (r, info) = await Updater.CheckAsync();
+                switch (r)
                 {
-                    found = await Updater.CheckAsync();
-                    if (found == null) status.Text = "Você já está na versão mais nova.";
-                    else
-                    {
-                        status.Text = "Versão " + found.Version.ToString(3) + " disponível!" + (string.IsNullOrWhiteSpace(found.Notes) ? "" : "\n" + found.Notes.Trim());
-                        install.Content = "Instalar " + found.Version.ToString(3);
-                        install.Visibility = Visibility.Visible;
-                    }
+                    case Updater.Result.UpToDate: status.Text = "Você já tem a versão mais nova."; break;
+                    case Updater.Result.NoReleases: status.Text = "Ainda não há versões publicadas no GitHub."; break;
+                    case Updater.Result.Offline: status.Text = "Não foi possível falar com o GitHub. Confira a internet e tente de novo."; break;
+                    case Updater.Result.Found:
+                        status.Text = "Baixando a versão " + info.Version.ToString(3) + "...";
+                        if (await Updater.DownloadAsync(info)) ShowReady(info);
+                        else status.Text = "Não foi possível baixar a versão " + info.Version.ToString(3) + ". Tente de novo mais tarde.";
+                        break;
                 }
-                catch (Exception ex) { status.Text = ex.Message; }
+                progress.Visibility = Visibility.Collapsed;
                 check.IsEnabled = true;
             };
-            install.Click += async (s, e) =>
+            install.Click += (s, e) =>
             {
-                if (found == null) return;
-                install.IsEnabled = false; check.IsEnabled = false;
-                progress.Visibility = Visibility.Visible;
-                status.Text = "Baixando...";
-                try
-                {
-                    await Updater.DownloadAndInstallAsync(found, new Progress<double>(v => progress.Value = v));
-                    status.Text = "Instalando... o Lumo vai fechar e abrir de novo sozinho.";
-                    App.SaveSettings();
-                }
-                catch (System.ComponentModel.Win32Exception) { status.Text = "Instalação cancelada."; install.IsEnabled = true; check.IsEnabled = true; }
-                catch (Exception ex) { status.Text = ex.Message; install.IsEnabled = true; check.IsEnabled = true; }
+                if (Updater.Install()) status.Text = "Instalando... o Lumo vai fechar e abrir de novo sozinho.";
+                else status.Text = "A instalação foi cancelada.";
             };
 
-            var tokenBox = new System.Windows.Controls.PasswordBox { Width = 260, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Cole aqui a chave (começa com github_pat_)" };
-            var save = new Button { Content = "Salvar", Margin = new Thickness(8, 0, 0, 0) };
-            var clear = new Button { Content = "Apagar", Margin = new Thickness(8, 0, 0, 0), Visibility = Updater.HasToken ? Visibility.Visible : Visibility.Collapsed };
-            save.Click += (s, e) =>
+            Card("Atualizar sozinho", "Quando sai uma versão nova, o Lumo baixa em segundo plano e avisa perto do relógio. É só clicar para atualizar.",
+                SymbolRegular.ArrowDownload24, Toggle(S.AutoUpdate, v => { S.AutoUpdate = v; App.SaveSettings(); }));
+
+            SubHeader("Notas de atualização");
+            bool first = true;
+            foreach (var entry in ReleaseNotes.All())
             {
-                if (string.IsNullOrWhiteSpace(tokenBox.Password)) return;
-                Updater.SaveToken(tokenBox.Password);
-                tokenBox.Clear();
-                Build();
-            };
-            clear.Click += (s, e) => { Updater.SaveToken(null); Build(); };
-            var tp = new StackPanel { Orientation = Orientation.Horizontal };
-            tp.Children.Add(tokenBox); tp.Children.Add(save); tp.Children.Add(clear);
-            Card("Chave de acesso do GitHub", Updater.HasToken
-                    ? "Chave salva neste PC (criptografada pelo Windows). Cole outra para trocar."
-                    : "Necessária porque o repositório é privado. Fica salva só neste PC, criptografada.",
-                SymbolRegular.ShieldKeyhole24, tp);
+                var list = new StackPanel();
+                foreach (var item in entry.Items)
+                {
+                    var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition());
+                    row.Children.Add(new TextBlock { Text = "•", Opacity = 0.6 });
+                    var t = new TextBlock { Text = item, TextWrapping = TextWrapping.Wrap };
+                    Grid.SetColumn(t, 1);
+                    row.Children.Add(t);
+                    list.Children.Add(row);
+                }
+                var head = new TextBlock { Text = "Versão " + entry.Version + (entry.Version == Updater.CurrentText ? "  (instalada)" : ""), FontSize = 14 };
+                Page.Children.Add(new CardExpander { Header = head, Icon = new SymbolIcon { Symbol = SymbolRegular.DocumentText24, FontSize = 20 }, Content = list, IsExpanded = first, Margin = new Thickness(0, 0, 0, 3) });
+                first = false;
+            }
+            var link = new Button { Content = "Abrir o Lumo no GitHub", Icon = new SymbolIcon { Symbol = SymbolRegular.Open24 }, Margin = new Thickness(0, 8, 0, 0) };
+            link.Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Updater.RepoUrl) { UseShellExecute = true }); } catch { } };
+            Page.Children.Add(link);
         }
 
         static void CopyInto(AppSettings from, AppSettings to)

@@ -4,12 +4,14 @@ Unicode true
 !include "LogicLib.nsh"
 
 !define APPNAME "Lumo"
-!define VERSION "1.2.8"
+!ifndef VERSION
+  !define VERSION "1.3.0"
+!endif
 !define PUBLISHER "Lumo"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lumo"
 
 Name "${APPNAME}"
-OutFile "Lumo-Instalador.exe"
+OutFile "Lumo-Instalador-${VERSION}.exe"
 InstallDir "$PROGRAMFILES64\Lumo"
 InstallDirRegKey HKLM "Software\Lumo" "InstallDir"
 RequestExecutionLevel admin

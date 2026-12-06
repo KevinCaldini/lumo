@@ -104,6 +104,7 @@ namespace Lumo
         // Sistema
         public bool StartWithWindows { get; set; } = false;
         public bool TrayIcon { get; set; } = true;
+        public bool AutoUpdate { get; set; } = true;
 
         public BarStyle EffectiveStyle(int rowIndex)
         {
