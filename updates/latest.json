@@ -1,6 +1,6 @@
 {
-  "version": "1.3.1",
-  "file": "Lumo-Instalador-1.3.1.exe",
-  "sha256": "e3ceeca8b41bf36ec5c25d7bf6aabb38cc64b04560dc461e4d64c13ca41ca0ed",
-  "notes": "- As notas de atualização nas configurações mostram só a versão mais nova, com o botão do GitHub logo abaixo"
+  "version": "1.3.2",
+  "file": "Lumo-Instalador-1.3.2.exe",
+  "sha256": "db2d4864b739fe363568570ac207639be4031712b2a794ef928a7f35895b745a",
+  "notes": "- O resultado de Procurar atualizações aparece num aviso bem visível"
 }
