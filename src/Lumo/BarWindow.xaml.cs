@@ -239,17 +239,27 @@ namespace Lumo
 
         bool UsesBlur => _st != null && _st.Theme != BarTheme.Transparent && _st.Theme != BarTheme.Solid;
 
+        // Com efeito de desfoque o Windows 11 só recorta os cantos pelo próprio DWM
+        // (reto, pequeno 4px ou padrão 8px). Sem desfoque, qualquer arredondamento funciona.
+        public static int BlurCornerMode(int pct) => pct <= 0 ? Native.DWMWCP_DONOTROUND : pct <= 20 ? 3 : 2;
+
         void ApplyRegion()
         {
             if (_pxW <= 0 || _hwnd == IntPtr.Zero) return;
-            int d = (int)Math.Round(RadiusPx() * 2);
+            Native.SetWindowRgn(_hwnd, IntPtr.Zero, true);
+            CornerRadius cr;
+            int pref;
             if (UsesBlur)
             {
-                IntPtr rgn = d > 1 ? Native.CreateRoundRectRgn(0, 0, _pxW + 1, _pxH + 1, d, d) : Native.CreateRectRgn(0, 0, _pxW, _pxH);
-                Native.SetWindowRgn(_hwnd, rgn, true);
+                pref = BlurCornerMode(_st.CornerRoundness);
+                cr = new CornerRadius(pref == 2 ? 8 : pref == 3 ? 4 : 0);
             }
-            else Native.SetWindowRgn(_hwnd, IntPtr.Zero, true);
-            var cr = new CornerRadius(RadiusPx() / _scale);
+            else
+            {
+                pref = Native.DWMWCP_DONOTROUND;
+                cr = new CornerRadius(RadiusPx() / _scale);
+            }
+            Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, 4);
             Tint.CornerRadius = cr; Noise.CornerRadius = cr; Sheen.CornerRadius = cr; Outline.CornerRadius = cr;
         }
 
