@@ -1,5 +1,5 @@
 {
-  "version": "1.2.5",
-  "file": "Lumo-Instalador-1.2.5.exe",
-  "notes": "- Largura e Altura agora em uma opção só: o valor em px aparece quando você escolhe Fixa"
+  "version": "1.2.6",
+  "file": "Lumo-Instalador-1.2.6.exe",
+  "notes": "- Nova opção: Altura mínima (aparece com a altura em Automática)"
 }

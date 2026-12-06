@@ -554,12 +554,21 @@ namespace Lumo
             var hSlider = SliderControl(24, 400, S.FixedHeight, " px", v => { S.FixedHeight = (int)v; Apply(false); });
             ((FrameworkElement)hSlider).Margin = new Thickness(0, 0, 12, 0);
             hSlider.Visibility = S.HeightMode == SizeMode.Fixed ? Visibility.Visible : Visibility.Collapsed;
+            CardControl minH = null;
             var hCombo = Combo(new (SizeMode, string)[] { (SizeMode.Auto, "Automática"), (SizeMode.Fixed, "Fixa") }, S.HeightMode,
-                v => { S.HeightMode = v; hSlider.Visibility = v == SizeMode.Fixed ? Visibility.Visible : Visibility.Collapsed; Apply(false); });
+                v =>
+                {
+                    S.HeightMode = v;
+                    hSlider.Visibility = v == SizeMode.Fixed ? Visibility.Visible : Visibility.Collapsed;
+                    minH.Visibility = v == SizeMode.Auto ? Visibility.Visible : Visibility.Collapsed;
+                    Apply(false);
+                });
             hCombo.MinWidth = 150;
             var hRow = new StackPanel { Orientation = Orientation.Horizontal };
             hRow.Children.Add(hSlider); hRow.Children.Add(hCombo);
             Card("Altura", "Automática se ajusta ao tamanho dos ícones.", SymbolRegular.ResizeLarge24, hRow);
+            minH = Card("Altura mínima", "A barra nunca fica mais baixa que isso.", SymbolRegular.ResizeLarge24, SliderControl(24, 400, S.MinHeight, " px", v => { S.MinHeight = (int)v; Apply(false); }));
+            minH.Visibility = S.HeightMode == SizeMode.Auto ? Visibility.Visible : Visibility.Collapsed;
             Card("Alinhamento dos ícones", "Onde os ícones ficam quando sobra espaço na barra.", SymbolRegular.TextAlignJustify24, Combo(new (ItemAlign, string)[] { (ItemAlign.Left, "Esquerda"), (ItemAlign.Center, "Centro"), (ItemAlign.Right, "Direita") }, S.Align,
                 v => { S.Align = v; Apply(); }));
 

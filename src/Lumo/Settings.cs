@@ -81,6 +81,7 @@ namespace Lumo
         public int MinWidth { get; set; } = 160;
         public SizeMode HeightMode { get; set; } = SizeMode.Auto;
         public int FixedHeight { get; set; } = 60;
+        public int MinHeight { get; set; } = 24;
         public ItemAlign Align { get; set; } = ItemAlign.Center;
         public bool SameWidthAllRows { get; set; } = true;
 

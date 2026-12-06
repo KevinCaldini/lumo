@@ -175,7 +175,7 @@ namespace Lumo
             if (S.WidthMode == SizeMode.Fixed) w = S.FixedWidth;
             else w = Math.Max(S.MinWidth, rows.Max(RowContentWidth) + DotsWidth);
             if (S.HeightMode == SizeMode.Fixed) h = S.FixedHeight;
-            else h = rows.Max(RowAutoHeight);
+            else h = Math.Max(S.MinHeight, rows.Max(RowAutoHeight));
             return new Size(Math.Max(40, w), Math.Max(24, h));
         }
 
