@@ -147,7 +147,8 @@ namespace Lumo
 
         Thickness ContentPadding => new Thickness(_st.Padding, 0, _st.Padding, 0);
 
-        double DotsWidth => (S.ShowRowDots && S.Rows.Count > 1) ? 14 : 0;
+        double DotScaleF => Math.Clamp(S.DotScale, 50, 300) / 100.0;
+        double DotsWidth => (S.ShowRowDots && S.Rows.Count > 1) ? Math.Max(14, Math.Ceiling(7 * DotScaleF) + 8) : 0;
 
         double RowContentWidth(int rowIndex)
         {
@@ -323,7 +324,7 @@ namespace Lumo
             double lum = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
             EmptyHint.Foreground = (lum > 0.6 && a > 140) ? Brushes.Black : Brushes.White;
 
-            ContentGrid.Margin = new Thickness(Math.Max(0, _st.Padding - (DotsWidth > 0 ? 6 : 0)), 0, _st.Padding, 0);
+            ContentGrid.Margin = new Thickness(Math.Max(4, _st.Padding - (DotsWidth > 0 ? 6 : 0)), 0, _st.Padding, 0);
             DotsColumn.Width = new GridLength(DotsWidth);
         }
 
@@ -780,32 +781,69 @@ namespace Lumo
             SaveSoon();
         }
 
+        static Geometry ShapeGeometry(DotShape shape)
+        {
+            // Geometrias numa caixa 0..10, centralizadas
+            switch (shape)
+            {
+                case DotShape.Square: return new RectangleGeometry(new Rect(0, 0, 10, 10));
+                case DotShape.RoundedSquare: return new RectangleGeometry(new Rect(0, 0, 10, 10), 2.8, 2.8);
+                case DotShape.Diamond: return Geometry.Parse("M5,0 L10,5 L5,10 L0,5 Z");
+                case DotShape.Triangle: return Geometry.Parse("M5,0.6 L10,9.4 L0,9.4 Z");
+                case DotShape.Hexagon: return Geometry.Parse("M2.5,0.67 L7.5,0.67 L10,5 L7.5,9.33 L2.5,9.33 L0,5 Z");
+                case DotShape.Star:
+                    {
+                        var sb = new System.Text.StringBuilder("M");
+                        for (int k = 0; k < 10; k++)
+                        {
+                            double r = k % 2 == 0 ? 5 : 2.1, ang = -Math.PI / 2 + k * Math.PI / 5;
+                            sb.Append(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.###},{1:0.###} ", 5 + r * Math.Cos(ang), 5.3 + r * Math.Sin(ang)));
+                            if (k == 0) sb.Append("L");
+                        }
+                        sb.Append("Z");
+                        return Geometry.Parse(sb.ToString());
+                    }
+                default: return new EllipseGeometry(new Point(5, 5), 5, 5);
+            }
+        }
+
+        static FrameworkElement MakeDot(DotShape shape, double size, Brush fill)
+        {
+            if (shape == DotShape.Pill)
+                return new Rectangle { Width = size * 0.6, Height = size * 1.5, RadiusX = size * 0.3, RadiusY = size * 0.3, Fill = fill };
+            return new Path { Data = ShapeGeometry(shape), Stretch = Stretch.Uniform, Width = size, Height = size, Fill = fill };
+        }
+
         void UpdateDots(int dir)
         {
             Dots.Children.Clear();
+            Dots.UseLayoutRounding = false;
+            Dots.SnapsToDevicePixels = false;
             if (DotsWidth <= 0) return;
             double h = Math.Max(Dots.ActualHeight, BarSize().Height);
-            double cx = DotsWidth / 2 + 1, cy = h / 2, gap = Math.Max(9, Math.Min(14, h / 5));
+            double sc = DotScaleF;
+            double big = 7 * sc, small = 4.5 * sc;
+            double cx = DotsWidth / 2.0, cy = h / 2.0;
+            double gap = Math.Max(big + 4, Math.Min(Math.Max(14, big + 6), h / 4));
+            var col = ParseColor(S.DotColor, Colors.White);
             int cur = S.CurrentRow;
             var dotsGroup = new Canvas();
             for (int i = cur - 1; i <= cur + 1; i++)
             {
                 if (i < 0 || i >= S.Rows.Count) continue;
                 bool center = i == cur;
-                double d = center ? 7 : 4.5;
-                var el = new Ellipse
-                {
-                    Width = d, Height = d,
-                    Fill = new SolidColorBrush(center ? Color.FromArgb(0xF0, 255, 255, 255) : Color.FromArgb(0x80, 255, 255, 255))
-                };
-                Canvas.SetLeft(el, cx - d / 2);
-                Canvas.SetTop(el, cy + (i - cur) * gap - d / 2);
+                double d = center ? big : small;
+                var el = MakeDot(S.DotShape, d, new SolidColorBrush(Color.FromArgb(center ? (byte)0xF0 : (byte)0x80, col.R, col.G, col.B)));
+                // centraliza cada forma no mesmo eixo vertical (cx) e na sua posição (cy)
+                double w = el.Width, hh = el.Height;
+                Canvas.SetLeft(el, cx - w / 2);
+                Canvas.SetTop(el, cy + (i - cur) * gap - hh / 2);
                 if (center && dir != 0)
                 {
                     el.RenderTransformOrigin = new Point(0.5, 0.5);
-                    var sc = new ScaleTransform(0.65, 0.65); el.RenderTransform = sc;
-                    Anim(sc, ScaleTransform.ScaleXProperty, 1, Dur(260), new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut });
-                    Anim(sc, ScaleTransform.ScaleYProperty, 1, Dur(260), new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut });
+                    var st = new ScaleTransform(0.65, 0.65); el.RenderTransform = st;
+                    Anim(st, ScaleTransform.ScaleXProperty, 1, Dur(260), new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut });
+                    Anim(st, ScaleTransform.ScaleYProperty, 1, Dur(260), new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut });
                 }
                 dotsGroup.Children.Add(el);
             }

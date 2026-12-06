@@ -392,6 +392,14 @@ namespace Lumo
         {
             Header("Linhas", "Cada linha é um conjunto de atalhos. Gire a rodinha do mouse em cima da barra para trocar de linha.");
             Card("Mostrar bolinhas", "As bolinhas à esquerda mostram em qual linha você está.", SymbolRegular.CircleSmall24, Toggle(S.ShowRowDots, v => { S.ShowRowDots = v; Apply(); }));
+            Card("Cor das bolinhas", null, SymbolRegular.Color24, ColorControl(S.DotColor, v => { S.DotColor = v; Apply(false); }));
+            Card("Formato das bolinhas", null, SymbolRegular.CircleSmall24, Combo(new (DotShape, string)[]
+            {
+                (DotShape.Circle, "Círculo"), (DotShape.Square, "Quadrado"), (DotShape.RoundedSquare, "Quadrado arredondado"),
+                (DotShape.Diamond, "Losango"), (DotShape.Triangle, "Triângulo"), (DotShape.Star, "Estrela"),
+                (DotShape.Hexagon, "Hexágono"), (DotShape.Pill, "Pílula"),
+            }, S.DotShape, v => { S.DotShape = v; Apply(false); }));
+            Card("Tamanho das bolinhas", "100% = tamanho padrão do Lumo.", SymbolRegular.ResizeLarge24, SliderControl(50, 300, S.DotScale, "%", v => { S.DotScale = (int)v; Apply(false); }, 5));
             Card("Mesmo tamanho em todas as linhas", "Evita que a barra mude de largura quando você troca de linha.", SymbolRegular.ResizeLarge24, Toggle(S.SameWidthAllRows, v => { S.SameWidthAllRows = v; Apply(false); }));
 
             SubHeader("Suas linhas");

@@ -1,5 +1,5 @@
 {
-  "version": "1.2.6",
-  "file": "Lumo-Instalador-1.2.6.exe",
-  "notes": "- Nova opção: Altura mínima (aparece com a altura em Automática)"
+  "version": "1.2.7",
+  "file": "Lumo-Instalador-1.2.7.exe",
+  "notes": "- Bolinhas das linhas centralizadas\n- Novas opções: cor, formato e tamanho das bolinhas"
 }

@@ -18,6 +18,7 @@ namespace Lumo
     public enum IntroAnim { None, Fade, SlideDown, SlideUp, Pop }
     public enum RowTransition { Slide, Fade, None }
     public enum ItemKind { App, Divider }
+    public enum DotShape { Circle, Square, RoundedSquare, Diamond, Triangle, Star, Hexagon, Pill }
 
     public class BarItem
     {
@@ -93,6 +94,9 @@ namespace Lumo
 
         // Linhas / geral
         public bool ShowRowDots { get; set; } = true;
+        public string DotColor { get; set; } = "#FFFFFF";
+        public DotShape DotShape { get; set; } = DotShape.Circle;
+        public int DotScale { get; set; } = 100;   // % do tamanho padrão
         public RowTransition RowTransition { get; set; } = RowTransition.Slide;
         public IntroAnim Intro { get; set; } = IntroAnim.Fade;
         public bool ShowTooltips { get; set; } = true;
