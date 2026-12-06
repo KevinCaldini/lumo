@@ -2,5 +2,6 @@ bin/
 obj/
 publish/
 installer/*.exe
+!updates/*.exe
 *.user
 .vs/

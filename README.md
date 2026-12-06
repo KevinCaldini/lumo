@@ -22,6 +22,7 @@ Barra flutuante de atalhos para o Windows 11, com visual integrado ao sistema.
 
 1. Aumente `<Version>` em `src/Lumo/Lumo.csproj` e `VERSION` em `installer/lumo.nsi`.
 2. Rode `./build.sh`.
-3. Crie um Release com a tag `vX.Y.Z` e anexe `installer/Lumo-Instalador.exe`.
+3. Copie `installer/Lumo-Instalador.exe` para `updates/Lumo-Instalador-X.Y.Z.exe` e atualize `updates/latest.json` (version, file, notes).
+4. Faça commit e push na `main`.
 
-O botão "Verificar atualizações" usa a chave de acesso (fine-grained token, somente leitura de Contents deste repositório) que fica salva no PC, criptografada com DPAPI.
+O botão "Verificar atualizações" lê `updates/latest.json` pela API do GitHub usando a chave de acesso (fine-grained token, somente leitura de Contents deste repositório), que fica salva no PC criptografada com DPAPI.
