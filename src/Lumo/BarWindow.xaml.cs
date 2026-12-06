@@ -288,10 +288,15 @@ namespace Lumo
         void ApplyLook()
         {
             var c = ParseColor(_st.BackgroundColor, Color.FromRgb(32, 32, 32));
-            byte a = _st.Theme == BarTheme.Solid ? (byte)255 : (byte)Math.Round(255 * (100 - Math.Clamp(_st.Transparency, 0, 100)) / 100.0);
-            // Mica/Mica Alt: imitam o efeito do Windows 11 (bem fosco, pouco da imagem de fundo aparece)
-            if (_st.Theme == BarTheme.Mica) a = (byte)Math.Round(140 + (255 - 140) * (a / 255.0));
-            else if (_st.Theme == BarTheme.MicaAlt) { a = (byte)Math.Round(175 + (255 - 175) * (a / 255.0)); c = Color.FromRgb((byte)(c.R * 0.8), (byte)(c.G * 0.8), (byte)(c.B * 0.8)); }
+            // Transparência: curva não linear para o controle ter efeito visível em toda a faixa
+            // (uma camada escura por cima do desfoque cobre muito rápido se for linear).
+            double t = Math.Clamp(_st.Transparency, 0, 100) / 100.0;
+            if (_st.Theme == BarTheme.Mica) t *= 0.8;
+            else if (_st.Theme == BarTheme.MicaAlt) { t *= 0.65; c = Color.FromRgb((byte)(c.R * 0.8), (byte)(c.G * 0.8), (byte)(c.B * 0.8)); }
+            byte a;
+            if (_st.Theme == BarTheme.Solid) a = 255;
+            else if (_st.Theme == BarTheme.Transparent) a = (byte)Math.Round(255 * (1 - t));
+            else a = (byte)Math.Round(255 * Math.Pow(1 - t, 2.2));
             Tint.Background = new SolidColorBrush(Color.FromArgb(a, c.R, c.G, c.B));
 
             Noise.Background = _st.Theme == BarTheme.Frosted ? NoiseBrush() : null;
