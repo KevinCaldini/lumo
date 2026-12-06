@@ -811,7 +811,7 @@ namespace Lumo
         {
             if (shape == DotShape.Pill)
                 return new Rectangle { Width = size * 0.6, Height = size * 1.5, RadiusX = size * 0.3, RadiusY = size * 0.3, Fill = fill };
-            return new Path { Data = ShapeGeometry(shape), Stretch = Stretch.Uniform, Width = size, Height = size, Fill = fill };
+            return new System.Windows.Shapes.Path { Data = ShapeGeometry(shape), Stretch = Stretch.Uniform, Width = size, Height = size, Fill = fill };
         }
 
         void UpdateDots(int dir)
