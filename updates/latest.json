@@ -1,5 +1,5 @@
 {
-  "version": "1.2.7",
-  "file": "Lumo-Instalador-1.2.7.exe",
-  "notes": "- Bolinhas das linhas centralizadas\n- Novas opções: cor, formato e tamanho das bolinhas"
+  "version": "1.2.8",
+  "file": "Lumo-Instalador-1.2.8.exe",
+  "notes": "- Ícones de atalhos (Steam, Epic etc.) agora preenchem o espaço, sem moldura branca"
 }

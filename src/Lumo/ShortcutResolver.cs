@@ -32,6 +32,25 @@ namespace Lumo
             void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
         }
 
+        /// <summary>Local do ícone de um .lnk (arquivo + índice). Vazio se o atalho não define um.</summary>
+        public static (string file, int index) IconLocation(string lnk)
+        {
+            try
+            {
+                var link = (IShellLinkW)new ShellLink();
+                ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Load(lnk, 0);
+                var sb = new StringBuilder(1024);
+                link.GetIconLocation(sb, sb.Capacity, out int idx);
+                var target = new StringBuilder(1024);
+                link.GetPath(target, target.Capacity, IntPtr.Zero, 0);
+                Marshal.ReleaseComObject(link);
+                var file = Environment.ExpandEnvironmentVariables(sb.ToString());
+                if (string.IsNullOrWhiteSpace(file)) return (target.ToString(), 0);
+                return (file, idx);
+            }
+            catch { return (null, 0); }
+        }
+
         public static string Resolve(string lnk)
         {
             try

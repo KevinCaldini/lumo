@@ -42,15 +42,102 @@ namespace Lumo
         const int SIIGBF_BIGGERSIZEOK = 0x1;
         const int SIIGBF_ICONONLY = 0x4;
 
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHDefExtractIconW(string pszIconFile, int iIndex, uint uFlags, out IntPtr phiconLarge, IntPtr phiconSmall, uint nIconSize);
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+
+        /// <summary>Descobre de qual arquivo/índice vem o ícone do atalho.</summary>
+        static (string file, int index) IconSourceOf(string path)
+        {
+            try
+            {
+                if (path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)) return (null, 0);
+                var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+                if (ext == ".url" && File.Exists(path))
+                {
+                    string file = null; int idx = 0;
+                    foreach (var line in File.ReadAllLines(path))
+                    {
+                        var l = line.Trim();
+                        if (l.StartsWith("IconFile=", StringComparison.OrdinalIgnoreCase)) file = Environment.ExpandEnvironmentVariables(l.Substring(9).Trim());
+                        else if (l.StartsWith("IconIndex=", StringComparison.OrdinalIgnoreCase)) int.TryParse(l.Substring(10).Trim(), out idx);
+                    }
+                    return (file, idx);
+                }
+                if (ext == ".lnk" && File.Exists(path)) return ShortcutResolver.IconLocation(path);
+                if ((ext == ".exe" || ext == ".ico" || ext == ".dll") && File.Exists(path)) return (path, 0);
+            }
+            catch { }
+            return (null, 0);
+        }
+
+        /// <summary>Extrai o ícone direto do arquivo, na maior resolução disponível (sem moldura do Explorer).</summary>
+        static BitmapSource ExtractDirect(string path, int px)
+        {
+            var (file, index) = IconSourceOf(path);
+            if (string.IsNullOrWhiteSpace(file) || !File.Exists(file)) return null;
+            if (SHDefExtractIconW(file, index, 0, out IntPtr hicon, IntPtr.Zero, (uint)px) != 0 || hicon == IntPtr.Zero) return null;
+            try
+            {
+                var src = Imaging.CreateBitmapSourceFromHIcon(hicon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                return CropPadding(src);
+            }
+            finally { DestroyIcon(hicon); }
+        }
+
+        /// <summary>Corta bordas transparentes quando o desenho ocupa só o meio da imagem (ícone pequeno dentro de um quadro grande).</summary>
+        static BitmapSource CropPadding(BitmapSource src)
+        {
+            try
+            {
+                var conv = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+                int w = conv.PixelWidth, h = conv.PixelHeight, stride = w * 4;
+                var px = new byte[stride * h];
+                conv.CopyPixels(px, stride, 0);
+                int minX = w, minY = h, maxX = -1, maxY = -1;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        if (px[y * stride + x * 4 + 3] > 16)
+                        {
+                            if (x < minX) minX = x; if (x > maxX) maxX = x;
+                            if (y < minY) minY = y; if (y > maxY) maxY = y;
+                        }
+                BitmapSource result = src;
+                if (maxX >= 0)
+                {
+                    int cw = maxX - minX + 1, ch = maxY - minY + 1;
+                    int side = Math.Max(cw, ch);
+                    // só corta se sobrar bastante espaço vazio (mais de 15% de cada lado)
+                    if (side < w * 0.7)
+                    {
+                        int cx = minX + cw / 2, cy = minY + ch / 2;
+                        int x0 = Math.Clamp(cx - side / 2, 0, Math.Max(0, w - side));
+                        int y0 = Math.Clamp(cy - side / 2, 0, Math.Max(0, h - side));
+                        side = Math.Min(side, Math.Min(w - x0, h - y0));
+                        result = new CroppedBitmap(conv, new Int32Rect(x0, y0, side, side));
+                    }
+                }
+                result.Freeze();
+                return result;
+            }
+            catch { src.Freeze(); return src; }
+        }
+
         public static ImageSource Load(string path, int size)
         {
             int px = Math.Max(32, Math.Min(256, size * 2));
             try
             {
+                var direct = ExtractDirect(path, 256);
+                if (direct != null) return direct;
+            }
+            catch { }
+            try
+            {
                 SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var factory);
                 if (factory.GetImage(new SIZE(px, px), SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, out IntPtr hbm) == 0 && hbm != IntPtr.Zero)
                 {
-                    try { return FromHBitmap(hbm); }
+                    try { return FromHBitmap(hbm) is BitmapSource b ? CropPadding(b) : null; }
                     finally { DeleteObject(hbm); Marshal.ReleaseComObject(factory); }
                 }
                 Marshal.ReleaseComObject(factory);
