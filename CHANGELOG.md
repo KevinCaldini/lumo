@@ -1,5 +1,8 @@
 # Notas de atualização do Lumo
 
+## 1.3.1
+- As notas de atualização nas configurações mostram só a versão mais nova. O histórico completo fica no GitHub, pelo botão "Abrir o Lumo no GitHub".
+
 ## 1.3.0
 - Novo: o Lumo procura atualizações sozinho. Quando sai uma versão nova, ele baixa em segundo plano e avisa perto do relógio. É só clicar para atualizar.
 - Novo: botão "Procurar atualizações" e opção "Atualizar sozinho" em Configurações > Sistema.

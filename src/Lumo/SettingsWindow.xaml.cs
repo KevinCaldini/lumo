@@ -677,12 +677,12 @@ namespace Lumo
             Card("Atualizar sozinho", "Quando sai uma versão nova, o Lumo baixa em segundo plano e avisa perto do relógio. É só clicar para atualizar.",
                 SymbolRegular.ArrowDownload24, Toggle(S.AutoUpdate, v => { S.AutoUpdate = v; App.SaveSettings(); }));
 
-            SubHeader("Notas de atualização");
-            bool first = true;
-            foreach (var entry in ReleaseNotes.All())
+            var latest = ReleaseNotes.All().FirstOrDefault();
+            if (latest != null)
             {
+                SubHeader("Novidades da versão " + latest.Version);
                 var list = new StackPanel();
-                foreach (var item in entry.Items)
+                foreach (var item in latest.Items)
                 {
                     var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
@@ -693,13 +693,22 @@ namespace Lumo
                     row.Children.Add(t);
                     list.Children.Add(row);
                 }
-                var head = new TextBlock { Text = "Versão " + entry.Version + (entry.Version == Updater.CurrentText ? "  (instalada)" : ""), FontSize = 14 };
-                Page.Children.Add(new CardExpander { Header = head, Icon = new SymbolIcon { Symbol = SymbolRegular.DocumentText24, FontSize = 20 }, Content = list, IsExpanded = first, Margin = new Thickness(0, 0, 0, 3) });
-                first = false;
+                Page.Children.Add(new Border
+                {
+                    Child = list,
+                    Background = new SolidColorBrush(Color.FromArgb(0x0D, 0xFF, 0xFF, 0xFF)),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(16, 12, 16, 12),
+                    Margin = new Thickness(0, 0, 0, 3)
+                });
             }
-            var link = new Button { Content = "Abrir o Lumo no GitHub", Icon = new SymbolIcon { Symbol = SymbolRegular.Open24 }, Margin = new Thickness(0, 8, 0, 0) };
-            link.Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Updater.RepoUrl) { UseShellExecute = true }); } catch { } };
-            Page.Children.Add(link);
+
+            SubHeader("Ver mais atualizações");
+            var link = new Button { Content = "Abrir o Lumo no GitHub", Icon = new SymbolIcon { Symbol = SymbolRegular.Open24 } };
+            link.Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Updater.RepoUrl + "/releases") { UseShellExecute = true }); } catch { } };
+            Card("Notas de todas as versões", "Abre a página de versões do Lumo no GitHub, com o histórico completo.", SymbolRegular.History24, link);
         }
 
         static void CopyInto(AppSettings from, AppSettings to)
