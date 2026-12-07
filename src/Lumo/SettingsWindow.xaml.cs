@@ -492,6 +492,26 @@ namespace Lumo
                 }
                 sp.Children.Add(SmallBtn(SymbolRegular.ArrowUp24, "Mover para a esquerda", idx > 0, () => { items.RemoveAt(idx); items.Insert(idx - 1, it); Apply(); Build(); }));
                 sp.Children.Add(SmallBtn(SymbolRegular.ArrowDown24, "Mover para a direita", idx < items.Count - 1, () => { items.RemoveAt(idx); items.Insert(idx + 1, it); Apply(); Build(); }));
+                Button moveRow = null;
+                moveRow = SmallBtn(SymbolRegular.ArrowSwap24, S.Rows.Count > 1 ? "Mover para outra linha" : "Crie outra linha em Linhas para poder mover", S.Rows.Count > 1, () =>
+                {
+                    var menu = new ContextMenu { PlacementTarget = moveRow, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+                    for (int r = 0; r < S.Rows.Count; r++)
+                    {
+                        if (r == _itemsRow) continue;
+                        int target = r;
+                        var mi = new System.Windows.Controls.MenuItem { Header = "Mover para " + RowName(r), Icon = new SymbolIcon { Symbol = SymbolRegular.ArrowSwap24 } };
+                        mi.Click += (s2, e2) =>
+                        {
+                            items.Remove(it);
+                            S.Rows[target].Items.Add(it);
+                            Apply(); Build();
+                        };
+                        menu.Items.Add(mi);
+                    }
+                    menu.IsOpen = true;
+                });
+                sp.Children.Add(moveRow);
                 sp.Children.Add(SmallBtn(SymbolRegular.Delete24, "Remover", true, () => { items.RemoveAt(idx); BarWindow.DeleteImportedIfUnused(it); Apply(); Build(); }));
 
                 UIElement icon;

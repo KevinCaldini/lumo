@@ -1,5 +1,8 @@
 # Notas de atualização do Lumo
 
+## 1.4.0
+- Novo: botão "Mover para outra linha" na aba Atalhos, ao lado das setas. Ele leva o atalho (ou divisor) para o fim da linha que você escolher.
+
 ## 1.3.2
 - O resultado de "Procurar atualizações" agora aparece num aviso bem visível: procurando, já está na versão mais nova, baixando, pronta para instalar ou erro.
 

@@ -5,7 +5,7 @@ Unicode true
 
 !define APPNAME "Lumo"
 !ifndef VERSION
-  !define VERSION "1.3.2"
+  !define VERSION "1.4.0"
 !endif
 !define PUBLISHER "Lumo"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Lumo"
