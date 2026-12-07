@@ -12,7 +12,7 @@
     <AssemblyName>Lumo</AssemblyName>
     <ApplicationIcon>Assets\lumo.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <Product>Lumo</Product>
     <Company>Lumo</Company>
     <Description>Lumo - barra flutuante de atalhos</Description>
