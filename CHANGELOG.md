@@ -1,5 +1,8 @@
 # Notas de atualização do Lumo
 
+## 1.4.1
+- Visual: ícone novo no estilo do Windows 11, com o mesmo desenho e fundo cinza-azulado do sistema.
+
 ## 1.4.0
 - Novo: botão "Mover para outra linha" na aba Atalhos, ao lado das setas. Ele leva o atalho (ou divisor) para o fim da linha que você escolher.
 

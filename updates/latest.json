@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "file": "Lumo-Instalador-1.4.0.exe",
-  "sha256": "9d610316e7ce32951abeba28c5167144c35d70fce7b0b43fc5757c2585915e41",
-  "notes": "- Novo: botão Mover para outra linha na aba Atalhos"
+  "version": "1.4.1",
+  "file": "Lumo-Instalador-1.4.1.exe",
+  "sha256": "11a2edef5cc031c93fd79c7e379e8715173d6bc5e8a16a3910724b9d4d1de0c6",
+  "notes": "- Visual: ícone novo no estilo do Windows 11"
 }
