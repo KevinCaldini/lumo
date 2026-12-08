@@ -1,5 +1,8 @@
 # Notas de atualização do Lumo
 
+## 1.5.1
+- Corrigido: a barra sumia ao rolar ou clicar nela depois de usar "Mostrar área de trabalho" do Windows. Agora ela fica sempre logo acima da área de trabalho.
+
 ## 1.5.0
 - Novo: pastas de aplicativos na barra. Crie com o botão direito ("Nova pasta" ou "Colocar em uma pasta") e arraste apps para dentro.
 - A pasta abre saindo de dentro do ícone, embaixo da barra (ou em cima, se a barra estiver embaixo) e sem sair da tela.
