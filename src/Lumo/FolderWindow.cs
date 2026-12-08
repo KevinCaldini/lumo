@@ -107,13 +107,12 @@ namespace Lumo
                 Foreground = Brushes.White, CaretBrush = Brushes.White,
                 FontSize = 14, FontWeight = FontWeights.SemiBold,
                 TextAlignment = TextAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
-                Padding = new Thickness(6, 0, 6, 0), MaxLength = 40, Cursor = Cursors.IBeam,
+                Padding = new Thickness(6, 0, 6, 0), MaxLength = 40,
                 Text = BarWindow.FolderName(folder), IsReadOnly = true, Focusable = false
             };
             _titleBg = new Border { CornerRadius = new CornerRadius(5), Margin = new Thickness(Pad, 8, Pad, 2), Child = _title, Background = Brushes.Transparent, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent };
-            _titleBg.MouseEnter += (s, e) => { if (_title.IsReadOnly) _titleBg.Background = new SolidColorBrush(Color.FromArgb(0x12, 255, 255, 255)); };
-            _titleBg.MouseLeave += (s, e) => { if (_title.IsReadOnly) _titleBg.Background = Brushes.Transparent; };
-            _title.PreviewMouseLeftButtonDown += (s, e) => { if (_title.IsReadOnly) { e.Handled = true; StartRename(); } };
+            // o nome só é editável pelo "Renomear" do botão direito
+            _title.IsHitTestVisible = false;
             _title.KeyDown += (s, e) =>
             {
                 if (e.Key == Key.Enter) { EndRename(true); e.Handled = true; }
@@ -228,7 +227,7 @@ namespace Lumo
             return new Size(w, h);
         }
 
-        static readonly Brush HoverBrush = new SolidColorBrush(Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
+        static readonly Color HoverColor = Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF);
 
         Border Cell(UIElement icon, string label)
         {
@@ -246,8 +245,11 @@ namespace Lumo
                 Background = Brushes.Transparent, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent,
                 Child = sp, Cursor = Cursors.Hand
             };
-            b.MouseEnter += (s, e) => b.Background = HoverBrush;
-            b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+            // destaque com transição curta e suave
+            var bg = new SolidColorBrush(HoverColor) { Opacity = 0 };
+            b.Background = bg;
+            b.MouseEnter += (s, e) => bg.BeginAnimation(Brush.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(120)) { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
+            b.MouseLeave += (s, e) => bg.BeginAnimation(Brush.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
             return b;
         }
 
@@ -294,7 +296,6 @@ namespace Lumo
             var name = string.IsNullOrWhiteSpace(item.Name) ? IconLoader.DisplayName(item.Path) : item.Name;
             var cell = Cell(icon, name);
             cell.Tag = item;
-            if (S.ShowTooltips) { cell.ToolTip = name; ToolTipService.SetInitialShowDelay(cell, 700); }
 
             Point down = new Point(); bool pressed = false;
             cell.MouseLeftButtonDown += (s, e) => { pressed = true; down = e.GetPosition(this); e.Handled = true; };
@@ -346,6 +347,7 @@ namespace Lumo
             }));
             cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Adicionar aplicativos…", SymbolRegular.Add24, () => { var f = Folder; CloseNow(); App.Bar?.PickAppsForFolder(f); }));
+            cm.Items.Add(Mi("Renomear pasta", SymbolRegular.Rename24, StartRename));
             cm.Items.Add(BarWindow.FolderColorMenu(Folder));
             cm.Items.Add(BarWindow.FolderSizeMenu(Folder));
             cm.IsOpen = true;
@@ -359,7 +361,7 @@ namespace Lumo
         {
             if (!_title.IsReadOnly) return;
             _nameBefore = _title.Text;
-            _title.IsReadOnly = false; _title.Focusable = true;
+            _title.IsReadOnly = false; _title.Focusable = true; _title.IsHitTestVisible = true;
             _titleBg.Background = new SolidColorBrush(Color.FromArgb(0x1E, 255, 255, 255));
             _titleBg.BorderBrush = new SolidColorBrush(Color.FromArgb(0x90, 0x4C, 0xC2, 0xFF));
             _title.Focus(); Keyboard.Focus(_title);
@@ -379,7 +381,7 @@ namespace Lumo
                 App.Bar?.Changed();
             }
             else _title.Text = BarWindow.FolderName(Folder);
-            _title.Focusable = false;
+            _title.Focusable = false; _title.IsHitTestVisible = false;
             Keyboard.ClearFocus();
             Focus();
         }
