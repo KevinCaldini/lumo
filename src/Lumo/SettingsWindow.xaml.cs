@@ -33,6 +33,7 @@ namespace Lumo
             ("anim", "Animações", SymbolRegular.Sparkle24, "#C38CFF"),
             ("rows", "Linhas", SymbolRegular.RowTriple24, "#5FD4A0"),
             ("items", "Atalhos", SymbolRegular.AppFolder24, "#FFC83D"),
+            ("folders", "Pastas", SymbolRegular.Folder24, "#F7B731"),
             ("layout", "Tamanho e posição", SymbolRegular.ResizeLarge24, "#60A5FA"),
             ("system", "Sistema", SymbolRegular.Settings24, "#B4B4B4"),
         };
@@ -73,7 +74,7 @@ namespace Lumo
         public static void NotifyExternalChange()
         {
             if (_instance == null) return;
-            if (_instance._page == "items" || _instance._page == "rows") _instance.Build();
+            if (_instance._page == "items" || _instance._page == "rows" || _instance._page == "folders") _instance.Dispatcher.BeginInvoke(new Action(_instance.Build));
         }
 
         void Apply(bool rebuild = true)
@@ -294,6 +295,7 @@ namespace Lumo
                 case "anim": BuildAnim(); break;
                 case "rows": BuildRows(); break;
                 case "items": BuildItems(); break;
+                case "folders": BuildFolders(); break;
                 case "layout": BuildLayout(); break;
                 case "system": BuildSystem(); break;
             }
@@ -484,9 +486,9 @@ namespace Lumo
                 int idx = i;
                 var it = items[i];
                 var sp = new StackPanel { Orientation = Orientation.Horizontal };
-                if (it.Kind == ItemKind.App)
+                if (it.Kind == ItemKind.App || it.IsFolder)
                 {
-                    var name = new TextBox { Text = it.Name, Width = 200, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Nome que aparece ao passar o mouse" };
+                    var name = new TextBox { Text = it.Name, Width = 200, VerticalAlignment = VerticalAlignment.Center, ToolTip = it.IsFolder ? "Nome da pasta" : "Nome que aparece ao passar o mouse" };
                     name.TextChanged += (s, e) => { it.Name = name.Text; Apply(); };
                     sp.Children.Add(name);
                 }
@@ -512,7 +514,7 @@ namespace Lumo
                     menu.IsOpen = true;
                 });
                 sp.Children.Add(moveRow);
-                sp.Children.Add(SmallBtn(SymbolRegular.Delete24, "Remover", true, () => { items.RemoveAt(idx); BarWindow.DeleteImportedIfUnused(it); Apply(); Build(); }));
+                sp.Children.Add(SmallBtn(SymbolRegular.Delete24, "Remover", true, () => { items.RemoveAt(idx); BarWindow.DeleteImportedIfUnused(it); if (it.IsFolder && it.Children != null) foreach (var c in it.Children.ToList()) { it.Children.Remove(c); BarWindow.DeleteImportedIfUnused(c); } Apply(); Build(); }));
 
                 UIElement icon;
                 if (it.Kind == ItemKind.App)
@@ -520,14 +522,16 @@ namespace Lumo
                     var src = IconLoader.Load(it.Path, 24);
                     icon = src != null ? new System.Windows.Controls.Image { Source = src, Width = 24, Height = 24 } : new SymbolIcon { Symbol = SymbolRegular.Apps24 };
                 }
+                else if (it.IsFolder) icon = FolderIcon(it);
                 else icon = new SymbolIcon { Symbol = SymbolRegular.LayoutRowTwo24 };
 
                 var head = new StackPanel();
-                head.Children.Add(new TextBlock { Text = it.Kind == ItemKind.Divider ? "Divisor" : (string.IsNullOrWhiteSpace(it.Name) ? "(sem nome)" : it.Name), FontSize = 14 });
+                head.Children.Add(new TextBlock { Text = it.Kind == ItemKind.Divider ? "Divisor" : (string.IsNullOrWhiteSpace(it.Name) ? (it.IsFolder ? "Pasta" : "(sem nome)") : it.Name), FontSize = 14 });
                 if (it.Kind == ItemKind.App) head.Children.Add(new TextBlock { Text = it.Path, FontSize = 11, Opacity = 0.55, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 320 });
+                if (it.IsFolder) head.Children.Add(new TextBlock { Text = AppCount(it), FontSize = 11, Opacity = 0.55 });
                 var card = new CardControl { Header = head, Content = sp, Margin = new Thickness(0, 0, 0, 4) };
                 card.Icon = new SymbolIcon { Symbol = SymbolRegular.Apps24 };
-                if (icon is System.Windows.Controls.Image)
+                if (icon is System.Windows.Controls.Image || it.IsFolder)
                 {
                     var hp = new StackPanel { Orientation = Orientation.Horizontal };
                     ((FrameworkElement)icon).Margin = new Thickness(0, 0, 14, 0);
@@ -551,8 +555,101 @@ namespace Lumo
             };
             var addDiv = new Button { Content = "Adicionar divisor", Icon = new SymbolIcon { Symbol = SymbolRegular.LayoutRowTwo24 }, Margin = new Thickness(8, 0, 0, 0) };
             addDiv.Click += (s, e) => { S.Rows[_itemsRow].Items.Add(new BarItem { Kind = ItemKind.Divider }); Apply(); Build(); };
-            bar.Children.Add(addApp); bar.Children.Add(addDiv);
+            var addFolder = new Button { Content = "Adicionar pasta", Icon = new SymbolIcon { Symbol = SymbolRegular.FolderAdd24 }, Margin = new Thickness(8, 0, 0, 0) };
+            addFolder.Click += (s, e) => { S.Rows[_itemsRow].Items.Add(NewFolder()); Apply(); Build(); };
+            bar.Children.Add(addApp); bar.Children.Add(addDiv); bar.Children.Add(addFolder);
             Page.Children.Add(bar);
+        }
+
+        static string AppCount(BarItem f)
+        {
+            int n = f.Children?.Count ?? 0;
+            return n == 0 ? "Pasta vazia" : n == 1 ? "1 aplicativo" : n + " aplicativos";
+        }
+
+        static FrameworkElement FolderIcon(BarItem f)
+        {
+            var c = BarWindow.ParseColor(f.FolderColor ?? FolderColors.Default, Colors.White);
+            return new Border
+            {
+                Width = 26, Height = 26, CornerRadius = new CornerRadius(7),
+                Background = BarWindow.FolderFill(f.FolderColor), BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 255, 255, 255)),
+                Child = new SymbolIcon { Symbol = SymbolRegular.Folder24, Filled = true, FontSize = 15, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+        }
+
+        static BarItem NewFolder()
+        {
+            var names = new HashSet<string>(S.AllItems().Where(x => x.IsFolder).Select(BarWindow.FolderName), StringComparer.OrdinalIgnoreCase);
+            string name = "Pasta"; int n = 2;
+            while (names.Contains(name)) name = "Pasta " + n++;
+            return new BarItem { Kind = ItemKind.Folder, Name = name, Children = new List<BarItem>(), FolderColor = FolderColors.Default };
+        }
+
+        UIElement FolderSwatches(BarItem f)
+        {
+            var wrap = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            foreach (var (hex, label) in FolderColors.All)
+            {
+                bool sel = string.Equals(f.FolderColor ?? FolderColors.Default, hex, StringComparison.OrdinalIgnoreCase);
+                var b = new System.Windows.Controls.Button
+                {
+                    Width = 20, Height = 20, Margin = new Thickness(2), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = label, Padding = new Thickness(0),
+                    BorderThickness = new Thickness(sel ? 2 : 1),
+                    BorderBrush = sel ? (Brush)TryFindResource("AccentFillColorDefaultBrush") ?? Brushes.DeepSkyBlue : new SolidColorBrush(Color.FromArgb(0x60, 255, 255, 255)),
+                    Background = new SolidColorBrush(BarWindow.ParseColor(hex, Colors.White)),
+                    Template = SwatchTemplate()
+                };
+                var h = hex;
+                b.Click += (s, e) => { f.FolderColor = h; App.Bar?.Changed(); };
+                wrap.Children.Add(b);
+            }
+            return wrap;
+        }
+
+        void BuildFolders()
+        {
+            Header("Pastas");
+            Card("Colunas", "Quantos aplicativos cabem lado a lado quando a pasta abre.", SymbolRegular.ArrowRight24,
+                SliderControl(1, AppSettings.MaxFolderCols, S.FolderCols, "", v => { S.FolderCols = (int)v; Apply(); }));
+            Card("Linhas", "Altura máxima da pasta aberta. Passando disso, ela rola para baixo.", SymbolRegular.ArrowDown24,
+                SliderControl(1, AppSettings.MaxFolderRows, S.FolderRows, "", v => { S.FolderRows = (int)v; Apply(); }));
+
+            SubHeader("Suas pastas");
+            var folders = new List<(BarItem f, int row)>();
+            for (int r = 0; r < S.Rows.Count; r++)
+                foreach (var it in S.Rows[r].Items.Where(x => x.IsFolder)) folders.Add((it, r));
+            if (folders.Count == 0)
+                Page.Children.Add(new TextBlock { Text = "Nenhuma pasta ainda.", Opacity = 0.7, Margin = new Thickness(4, 4, 0, 10) });
+
+            foreach (var (f, r) in folders)
+            {
+                var controls = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                controls.Children.Add(FolderSwatches(f));
+                var sizeRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+                var colOpts = new List<(int, string)> { (0, "Padrão (" + S.FolderCols + ")") };
+                for (int i = 1; i <= AppSettings.MaxFolderCols; i++) colOpts.Add((i, i + (i == 1 ? " coluna" : " colunas")));
+                var rowOpts = new List<(int, string)> { (0, "Padrão (" + S.FolderRows + ")") };
+                for (int i = 1; i <= AppSettings.MaxFolderRows; i++) rowOpts.Add((i, i + (i == 1 ? " linha" : " linhas")));
+                var cc = Combo(colOpts, f.FolderCols, v => { f.FolderCols = v; App.Bar?.Changed(); });
+                var rc = Combo(rowOpts, f.FolderRows, v => { f.FolderRows = v; App.Bar?.Changed(); });
+                cc.MinWidth = 140; rc.MinWidth = 130; rc.Margin = new Thickness(8, 0, 0, 0);
+                sizeRow.Children.Add(cc); sizeRow.Children.Add(rc);
+                controls.Children.Add(sizeRow);
+
+                var head = new StackPanel();
+                head.Children.Add(new TextBlock { Text = BarWindow.FolderName(f), FontSize = 14 });
+                head.Children.Add(new TextBlock { Text = AppCount(f) + "  •  " + RowName(r), FontSize = 12, Opacity = 0.65 });
+                var hp = new StackPanel { Orientation = Orientation.Horizontal };
+                var ic = FolderIcon(f); ic.Margin = new Thickness(0, 0, 14, 0); ic.VerticalAlignment = VerticalAlignment.Center;
+                hp.Children.Add(ic); hp.Children.Add(head);
+                Page.Children.Add(new CardControl { Header = hp, Content = controls, Margin = new Thickness(0, 0, 0, 3), Padding = new Thickness(16, 12, 16, 12) });
+            }
+
+            var add = new Button { Content = "Nova pasta", Icon = new SymbolIcon { Symbol = SymbolRegular.FolderAdd24 }, Appearance = ControlAppearance.Primary, Margin = new Thickness(0, 10, 0, 0) };
+            add.Click += (s, e) => { S.Rows[S.CurrentRow].Items.Add(NewFolder()); Apply(); Build(); };
+            Page.Children.Add(add);
         }
 
         void BuildLayout()

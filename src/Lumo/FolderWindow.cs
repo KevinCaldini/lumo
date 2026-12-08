@@ -1,0 +1,553 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Wpf.Ui.Controls;
+using Image = System.Windows.Controls.Image;
+using TextBlock = System.Windows.Controls.TextBlock;
+using TextBox = System.Windows.Controls.TextBox;
+using MenuItem = System.Windows.Controls.MenuItem;
+
+namespace Lumo
+{
+    /// <summary>
+    /// Painel que abre ao clicar numa pasta da barra. Sai de dentro do ícone da pasta e cresce
+    /// até o tamanho final, abaixo da barra (ou acima, se não couber embaixo).
+    /// </summary>
+    public class FolderWindow : Window
+    {
+        public static FolderWindow Current { get; private set; }
+        public static string LastClosedId;
+        public static DateTime LastClosedAt;
+
+        public BarItem Folder { get; }
+        static AppSettings S => App.Settings;
+
+        const double Pad = 12, CellW = 84, CellH = 88, HeaderH = 38, Gap = 8, IconSize = 40, MinWidth2 = 2 * CellW + 2 * Pad;
+        const double OpenMs = 260, CloseMs = 170;
+
+        IntPtr _hwnd;
+        readonly Border _tint, _outline;
+        readonly Grid _content;
+        readonly Viewbox _vb;
+        readonly WrapPanel _grid;
+        readonly ScrollViewer _scroll;
+        readonly TextBox _title;
+        readonly Border _titleBg;
+        int _cols;
+        Rect _from, _to;      // pixels
+        bool _closing, _animating, _shown;
+        readonly Stopwatch _clock = new Stopwatch();
+        bool _opening;
+        Action _done;
+        readonly bool _renameOnOpen;
+
+        public static void Open(BarItem folder, bool rename = false)
+        {
+            if (folder == null || App.Bar == null) return;
+            if (Current != null)
+            {
+                if (Current.Folder == folder && !Current._closing) { if (rename) Current.StartRename(); return; }
+                Current.CloseNow();
+            }
+            var a = App.Bar.AnchorFor(folder);
+            if (a == null) return;
+            var w = new FolderWindow(folder, rename);
+            Current = w;
+            w.Start(a);
+        }
+
+        FolderWindow(BarItem folder, bool rename)
+        {
+            Folder = folder;
+            _renameOnOpen = rename;
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            Topmost = true;
+            ShowActivated = true;
+            Left = -6000; Top = -6000; Width = 10; Height = 10;
+            AllowDrop = true;
+            UseLayoutRounding = true;
+            SnapsToDevicePixels = true;
+            Foreground = Brushes.White;
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+            Title = BarWindow.FolderName(folder);
+
+            var root = new Grid { Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) };
+            _tint = new Border { CornerRadius = new CornerRadius(8) };
+            _outline = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255)), IsHitTestVisible = false };
+
+            _content = new Grid { Opacity = 0 };
+            _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeaderH) });
+            _content.RowDefinitions.Add(new RowDefinition());
+
+            _title = new TextBox
+            {
+                Style = new Style(typeof(TextBox)),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                Foreground = Brushes.White, CaretBrush = Brushes.White,
+                FontSize = 14, FontWeight = FontWeights.SemiBold,
+                TextAlignment = TextAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(6, 0, 6, 0), MaxLength = 40, Cursor = Cursors.IBeam,
+                Text = BarWindow.FolderName(folder), IsReadOnly = true, Focusable = false
+            };
+            _titleBg = new Border { CornerRadius = new CornerRadius(5), Margin = new Thickness(Pad, 8, Pad, 2), Child = _title, Background = Brushes.Transparent, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent };
+            _titleBg.MouseEnter += (s, e) => { if (_title.IsReadOnly) _titleBg.Background = new SolidColorBrush(Color.FromArgb(0x12, 255, 255, 255)); };
+            _titleBg.MouseLeave += (s, e) => { if (_title.IsReadOnly) _titleBg.Background = Brushes.Transparent; };
+            _title.PreviewMouseLeftButtonDown += (s, e) => { if (_title.IsReadOnly) { e.Handled = true; StartRename(); } };
+            _title.KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Enter) { EndRename(true); e.Handled = true; }
+                else if (e.Key == Key.Escape) { EndRename(false); e.Handled = true; }
+            };
+            _title.LostKeyboardFocus += (s, e) => EndRename(true);
+            _content.Children.Add(_titleBg);
+
+            _grid = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent };
+            _scroll = new ScrollViewer
+            {
+                Content = _grid,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                CanContentScroll = false, Focusable = false,
+                Margin = new Thickness(Pad, 2, Pad - 4, Pad),
+                Padding = new Thickness(0, 0, 4, 0)
+            };
+            Grid.SetRow(_scroll, 1);
+            _content.Children.Add(_scroll);
+
+            root.Children.Add(_tint);
+            _vb = new Viewbox { Stretch = Stretch.Fill, Child = _content };
+            root.Children.Add(_vb);
+            root.Children.Add(_outline);
+            Content = root;
+
+            Deactivated += (s, e) => { if (!_dragging) BeginClose(); };
+            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && _title.IsReadOnly) { e.Handled = true; BeginClose(); } };
+            DragOver += OnDragOver;
+            DragEnter += OnDragOver;
+            Drop += OnDrop;
+            SourceInitialized += (s, e) => OnSourceReady();
+        }
+
+        void OnSourceReady()
+        {
+            _hwnd = new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(_hwnd).CompositionTarget.BackgroundColor = Colors.Transparent;
+            long ex = Native.GetWindowLongPtr(_hwnd, Native.GWL_EXSTYLE).ToInt64();
+            ex |= Native.WS_EX_TOOLWINDOW; ex &= ~Native.WS_EX_APPWINDOW;
+            Native.SetWindowLongPtr(_hwnd, Native.GWL_EXSTYLE, new IntPtr(ex));
+            int v = 1;
+            Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref v, 4);
+            v = 2; // cantos arredondados do Windows 11
+            Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref v, 4);
+            v = Native.DWMWA_COLOR_NONE;
+            Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_BORDER_COLOR, ref v, 4);
+        }
+
+        // ------------------------------------------------------------------ cores
+
+        void ApplyColors()
+        {
+            var c = BarWindow.ParseColor(Folder.FolderColor ?? FolderColors.Default, Colors.White);
+            double lum = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
+            double mix = lum > 0.8 ? 0.10 : lum < 0.25 ? 0.5 : 0.24;
+            byte R(byte a, byte b) => (byte)Math.Round(a + (b - a) * mix);
+            var baseC = Color.FromRgb(0x1E, 0x1E, 0x1E);
+            _tint.Background = new SolidColorBrush(Color.FromArgb(0xB4, R(baseC.R, c.R), R(baseC.G, c.G), R(baseC.B, c.B)));
+        }
+
+        void SetBlur(bool on)
+        {
+            if (_hwnd == IntPtr.Zero) return;
+            if (on) Native.SetAccent(_hwnd, Native.AccentState.EnableAcrylicBlurBehind, 0x01101010);
+            else Native.SetAccent(_hwnd, Native.AccentState.Disabled, 0);
+        }
+
+        // ------------------------------------------------------------------ conteúdo e tamanho
+
+        List<BarItem> Apps => (Folder.Children ?? new List<BarItem>()).Where(x => x.Kind == ItemKind.App).ToList();
+
+        /// <summary>Monta a grade e devolve o tamanho final em DIP.</summary>
+        Size BuildContent(int maxVisibleRows)
+        {
+            ApplyColors();
+            if (_title.IsReadOnly) _title.Text = BarWindow.FolderName(Folder);
+            Title = BarWindow.FolderName(Folder);
+            _grid.Children.Clear();
+            var apps = Apps;
+            int cells = Math.Max(1, apps.Count);
+            _cols = Math.Min(cells, S.ColsFor(Folder));
+            int rows = (int)Math.Ceiling(cells / (double)_cols);
+            int vis = Math.Max(1, Math.Min(rows, Math.Min(S.RowsFor(Folder), maxVisibleRows)));
+            bool scrolls = rows > vis;
+
+            if (apps.Count == 0) _grid.Children.Add(AddCell());
+            else foreach (var a in apps) _grid.Children.Add(AppCell(a));
+
+            _grid.Width = _cols * CellW;
+            double w = Math.Max(MinWidth2, _cols * CellW + Pad * 2 + (scrolls ? 6 : 0));
+            double h = HeaderH + 2 + vis * CellH + Pad;
+            _content.Width = w; _content.Height = h;
+            _scroll.ScrollToTop();
+            return new Size(w, h);
+        }
+
+        static readonly Brush HoverBrush = new SolidColorBrush(Color.FromArgb(0x2A, 0x4C, 0xC2, 0xFF));
+        static readonly Brush HoverBorder = new SolidColorBrush(Color.FromArgb(0x40, 0x4C, 0xC2, 0xFF));
+
+        Border Cell(UIElement icon, string label)
+        {
+            var sp = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(icon);
+            sp.Children.Add(new TextBlock
+            {
+                Text = label, FontSize = 11.5, Opacity = 0.92, TextTrimming = TextTrimming.CharacterEllipsis,
+                TextAlignment = TextAlignment.Center, MaxWidth = CellW - 12, Margin = new Thickness(0, 7, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+            var b = new Border
+            {
+                Width = CellW - 4, Height = CellH - 4, Margin = new Thickness(2), CornerRadius = new CornerRadius(6),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent,
+                Child = sp, Cursor = Cursors.Hand
+            };
+            b.MouseEnter += (s, e) => { b.Background = HoverBrush; b.BorderBrush = HoverBorder; };
+            b.MouseLeave += (s, e) => { b.Background = Brushes.Transparent; b.BorderBrush = Brushes.Transparent; };
+            return b;
+        }
+
+        Border AddCell()
+        {
+            var plus = new Border
+            {
+                Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(9),
+                BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(0x55, 255, 255, 255)),
+                Background = new SolidColorBrush(Color.FromArgb(0x10, 255, 255, 255)),
+                Child = new SymbolIcon { Symbol = SymbolRegular.Add24, FontSize = 20, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            var cell = Cell(plus, "Adicionar");
+            cell.MouseLeftButtonUp += (s, e) =>
+            {
+                e.Handled = true;
+                var f = Folder;
+                CloseNow();
+                App.Bar?.PickAppsForFolder(f);
+            };
+            return cell;
+        }
+
+        bool _dragging;
+
+        Border AppCell(BarItem item)
+        {
+            FrameworkElement icon;
+            var src = IconLoader.Load(item.Path, (int)Math.Ceiling(IconSize * 2));
+            if (src != null)
+            {
+                var img = new Image { Source = src, Width = IconSize, Height = IconSize, Stretch = Stretch.Uniform };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                icon = img;
+            }
+            else
+            {
+                icon = new Border
+                {
+                    Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(9), Background = new SolidColorBrush(Color.FromArgb(0x55, 255, 255, 255)),
+                    Child = new TextBlock { Text = string.IsNullOrEmpty(item.Name) ? "?" : item.Name.Substring(0, 1).ToUpper(), FontSize = 18, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                };
+            }
+            var name = string.IsNullOrWhiteSpace(item.Name) ? IconLoader.DisplayName(item.Path) : item.Name;
+            var cell = Cell(icon, name);
+            cell.Tag = item;
+            if (S.ShowTooltips) { cell.ToolTip = name; ToolTipService.SetInitialShowDelay(cell, 700); }
+
+            Point down = new Point(); bool pressed = false;
+            cell.MouseLeftButtonDown += (s, e) => { pressed = true; down = e.GetPosition(this); e.Handled = true; };
+            cell.MouseLeave += (s, e) => pressed = false;
+            cell.MouseMove += (s, e) =>
+            {
+                if (!pressed || e.LeftButton != MouseButtonState.Pressed) return;
+                var p = e.GetPosition(this);
+                if (Math.Abs(p.X - down.X) < 6 && Math.Abs(p.Y - down.Y) < 6) return;
+                pressed = false;
+                _dragging = true;
+                cell.Opacity = 0.4;
+                try { DragDrop.DoDragDrop(cell, new DataObject(BarWindow.InternalFormat, item.Id), DragDropEffects.Move); } catch { }
+                cell.Opacity = 1;
+                _dragging = false;
+                if (!IsActive && !_closing) BeginClose();
+            };
+            cell.MouseLeftButtonUp += (s, e) =>
+            {
+                if (!pressed) return;
+                pressed = false; e.Handled = true;
+                App.Bar?.Launch(item, false);
+                BeginClose();
+            };
+            cell.MouseRightButtonUp += (s, e) => { e.Handled = true; ShowItemMenu(item); };
+            return cell;
+        }
+
+        static MenuItem Mi(string text, SymbolRegular icon, Action click)
+        {
+            var mi = new MenuItem { Header = text, Icon = new SymbolIcon { Symbol = icon } };
+            mi.Click += (s, e) => click();
+            return mi;
+        }
+
+        void ShowItemMenu(BarItem item)
+        {
+            var cm = new ContextMenu();
+            cm.Items.Add(Mi("Abrir", SymbolRegular.Open24, () => { App.Bar?.Launch(item, false); BeginClose(); }));
+            cm.Items.Add(Mi("Executar como administrador", SymbolRegular.ShieldKeyhole24, () => { BeginClose(); App.Bar?.Launch(item, true); }));
+            cm.Items.Add(Mi("Abrir local do arquivo", SymbolRegular.FolderOpen24, () => { BeginClose(); BarWindow.OpenLocation(item); }));
+            cm.Items.Add(new Separator());
+            cm.Items.Add(Mi("Tirar da pasta", SymbolRegular.FolderArrowUp24, () => App.Bar?.TakeOutOfFolder(item, Folder)));
+            cm.Items.Add(Mi("Remover", SymbolRegular.Delete24, () =>
+            {
+                Folder.Children?.Remove(item);
+                BarWindow.DeleteImportedIfUnused(item);
+                App.Bar?.Changed();
+            }));
+            cm.Items.Add(new Separator());
+            cm.Items.Add(Mi("Adicionar aplicativos…", SymbolRegular.Add24, () => { var f = Folder; CloseNow(); App.Bar?.PickAppsForFolder(f); }));
+            cm.Items.Add(BarWindow.FolderColorMenu(Folder));
+            cm.Items.Add(BarWindow.FolderSizeMenu(Folder));
+            cm.IsOpen = true;
+        }
+
+        // ------------------------------------------------------------------ renomear
+
+        string _nameBefore;
+
+        public void StartRename()
+        {
+            if (!_title.IsReadOnly) return;
+            _nameBefore = _title.Text;
+            _title.IsReadOnly = false; _title.Focusable = true;
+            _titleBg.Background = new SolidColorBrush(Color.FromArgb(0x1E, 255, 255, 255));
+            _titleBg.BorderBrush = new SolidColorBrush(Color.FromArgb(0x90, 0x4C, 0xC2, 0xFF));
+            _title.Focus(); Keyboard.Focus(_title);
+            _title.SelectAll();
+        }
+
+        void EndRename(bool save)
+        {
+            if (_title.IsReadOnly) return;
+            _title.IsReadOnly = true;
+            _titleBg.Background = Brushes.Transparent;
+            _titleBg.BorderBrush = Brushes.Transparent;
+            var t = _title.Text.Trim();
+            if (save && t.Length > 0 && t != _nameBefore)
+            {
+                Folder.Name = t;
+                App.Bar?.Changed();
+            }
+            else _title.Text = BarWindow.FolderName(Folder);
+            _title.Focusable = false;
+            Keyboard.ClearFocus();
+            Focus();
+        }
+
+        // ------------------------------------------------------------------ posição
+
+        /// <summary>Calcula o retângulo final (pixels): centralizado na pasta, embaixo da barra
+        /// ou em cima dela, sem sair da tela.</summary>
+        Rect Place(BarWindow.FolderAnchor a)
+        {
+            double sc = a.Scale <= 0 ? 1 : a.Scale;
+            var size = BuildContent(AppSettings.MaxFolderRows);
+            double gap = Gap * sc;
+            var wa = a.WorkArea;
+            double below = wa.Bottom - (a.Bar.Bottom + gap);
+            double above = (a.Bar.Top - gap) - wa.Top;
+            double h = size.Height * sc;
+            bool down;
+            if (h <= below) down = true;
+            else if (h <= above) down = false;
+            else
+            {
+                // não cabe inteira em nenhum dos lados: usa o lado com mais espaço e rola
+                down = below >= above;
+                double room = (down ? below : above) / sc;
+                int fit = (int)Math.Floor((room - HeaderH - 2 - Pad) / CellH);
+                size = BuildContent(Math.Max(1, fit));
+                h = size.Height * sc;
+            }
+            double w = size.Width * sc;
+
+            double cx = a.Tile.Left + a.Tile.Width / 2;
+            double x = cx - w / 2;
+            // perto da borda: a lateral da pasta vira a parede
+            if (x < wa.Left) x = a.Tile.Left;
+            else if (x + w > wa.Right) x = a.Tile.Right - w;
+            x = Math.Max(wa.Left, Math.Min(x, wa.Right - w));
+            double y = down ? a.Bar.Bottom + gap : a.Bar.Top - gap - h;
+            y = Math.Max(wa.Top, Math.Min(y, wa.Bottom - h));
+            return new Rect(Math.Round(x), Math.Round(y), Math.Round(w), Math.Round(h));
+        }
+
+        void SetRect(Rect r)
+        {
+            if (_hwnd == IntPtr.Zero) return;
+            Native.SetWindowPos(_hwnd, IntPtr.Zero, (int)Math.Round(r.X), (int)Math.Round(r.Y), Math.Max(1, (int)Math.Round(r.Width)), Math.Max(1, (int)Math.Round(r.Height)), Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        }
+
+        // ------------------------------------------------------------------ abrir / fechar
+
+        void Start(BarWindow.FolderAnchor a)
+        {
+            _from = a.Tile;
+            _tint.Opacity = 0; _outline.Opacity = 0;
+            Show();                        // ainda invisível (sem desfoque e sem conteúdo)
+            _to = Place(a);
+            SetRect(_to);                  // acerta a escala do monitor antes de animar
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_closing) return;
+                _shown = true;
+                SetRect(_from);
+                SetBlur(true);
+                _tint.Opacity = 1; _outline.Opacity = 1;
+                Activate();
+                Animate(true, () =>
+                {
+                    // tamanho final: sem escala, texto nítido
+                    if (Math.Abs(ActualWidth - _content.Width) < 2.5 && Math.Abs(ActualHeight - _content.Height) < 2.5) _vb.Stretch = Stretch.None;
+                    if (_renameOnOpen) StartRename();
+                });
+            }), DispatcherPriority.Render);
+        }
+
+        /// <summary>Atualiza depois de uma mudança (apps, cor, tamanho), sem animar.</summary>
+        public void Refresh()
+        {
+            if (_closing) return;
+            if (!S.AllItems().Contains(Folder)) { CloseNow(); return; }
+            var a = App.Bar?.AnchorFor(Folder);
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_closing) return;
+                a = App.Bar?.AnchorFor(Folder) ?? a;
+                if (a == null) { CloseNow(); return; }
+                double off = _scroll.VerticalOffset;
+                _from = a.Tile;
+                _to = Place(a);
+                _scroll.ScrollToVerticalOffset(off);
+                if (!_animating) { SetRect(_to); _content.Opacity = 1; }
+            }), DispatcherPriority.ApplicationIdle);
+        }
+
+        public void BeginClose()
+        {
+            if (_closing) return;
+            _closing = true;
+            LastClosedId = Folder.Id; LastClosedAt = DateTime.Now;
+            if (!_shown) { CloseNow(); return; }
+            var a = App.Bar?.AnchorFor(Folder);
+            if (a != null) _from = a.Tile;
+            _vb.Stretch = Stretch.Fill;
+            Animate(false, CloseNow);
+        }
+
+        public void CloseNow()
+        {
+            _closing = true;
+            StopAnim();
+            if (Current == this) Current = null;
+            LastClosedId = Folder.Id; LastClosedAt = DateTime.Now;
+            try { Close(); } catch { }
+        }
+
+        void Animate(bool open, Action done)
+        {
+            _opening = open;
+            _done = done;
+            _clock.Restart();
+            if (!_animating)
+            {
+                _animating = true;
+                CompositionTarget.Rendering += OnFrame;
+            }
+        }
+
+        void StopAnim()
+        {
+            if (!_animating) return;
+            _animating = false;
+            CompositionTarget.Rendering -= OnFrame;
+        }
+
+        static double Lerp(double a, double b, double t) => a + (b - a) * t;
+
+        void OnFrame(object sender, EventArgs e)
+        {
+            double dur = _opening ? OpenMs : CloseMs;
+            double t = Math.Min(1, _clock.Elapsed.TotalMilliseconds / dur);
+            // abrir: desacelera no fim (como os painéis do Windows 11); fechar: acelera para dentro da pasta
+            double k = _opening ? 1 - Math.Pow(1 - t, 4) : 1 - (t * t * (3 - 2 * t));
+            var r = new Rect(Lerp(_from.X, _to.X, k), Lerp(_from.Y, _to.Y, k), Lerp(_from.Width, _to.Width, k), Lerp(_from.Height, _to.Height, k));
+            SetRect(r);
+            _content.Opacity = _opening ? Math.Clamp((t - 0.15) / 0.55, 0, 1) : Math.Clamp(1 - t / 0.55, 0, 1);
+            if (t >= 1)
+            {
+                StopAnim();
+                var d = _done; _done = null;
+                d?.Invoke();
+            }
+        }
+
+        // ------------------------------------------------------------------ arrastar e soltar
+
+        int IndexAt(DragEventArgs e)
+        {
+            var p = e.GetPosition(_grid);
+            int n = Apps.Count;
+            if (_cols <= 0) return n;
+            int row = Math.Max(0, (int)(p.Y / CellH));
+            int col = Math.Clamp((int)Math.Round(p.X / CellW), 0, _cols);
+            return Math.Clamp(row * _cols + col, 0, n);
+        }
+
+        void OnDragOver(object sender, DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(BarWindow.InternalFormat))
+            {
+                var it = S.AllItems().FirstOrDefault(x => x.Id == e.Data.GetData(BarWindow.InternalFormat) as string);
+                e.Effects = it != null && it.Kind == ItemKind.App ? DragDropEffects.Move : DragDropEffects.None;
+            }
+            else e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        void OnDrop(object sender, DragEventArgs e)
+        {
+            e.Handled = true;
+            int index = IndexAt(e);
+            if (e.Data.GetDataPresent(BarWindow.InternalFormat))
+            {
+                var it = S.AllItems().FirstOrDefault(x => x.Id == e.Data.GetData(BarWindow.InternalFormat) as string);
+                if (it != null) App.Bar?.MoveIntoFolder(it, Folder, index);
+            }
+            else if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+                App.Bar?.AddPathsToFolder(Folder, files, index);
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            StopAnim();
+            if (Current == this) Current = null;
+            base.OnClosed(e);
+        }
+    }
+}

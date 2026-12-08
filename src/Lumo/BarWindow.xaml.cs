@@ -35,14 +35,14 @@ namespace Lumo
         int _taskbarCreatedMsg;
         bool _rendering;
         double _mouseX = double.NaN;
-        const string InternalFormat = "LumoItemId";
+        public const string InternalFormat = "LumoItemId";
 
         class Slot
         {
             public BarItem Item;
             public Grid Root;
             public Grid IconHost;
-            public Image Img;
+            public UIElement Img;
             public Border Highlight;
             public ScaleTransform Scale, ClickScale;
             public RotateTransform Rot, ClickRot;
@@ -63,7 +63,7 @@ namespace Lumo
             PreviewMouseWheel += OnWheel;
             DragOver += OnDragOver;
             DragEnter += OnDragOver;
-            DragLeave += (s, e) => DropMarker.Visibility = Visibility.Collapsed;
+            DragLeave += (s, e) => { DropMarker.Visibility = Visibility.Collapsed; SetDropFolder(null); };
             Drop += OnDrop;
             ItemsHost.MouseMove += (s, e) => { _mouseX = e.GetPosition(ItemsHost).X; if (_st?.Hover == HoverAnim.Magnify) StartRendering(); };
             ItemsHost.MouseLeave += (s, e) => { _mouseX = double.NaN; if (_st?.Hover == HoverAnim.Magnify) StartRendering(); };
@@ -209,7 +209,10 @@ namespace Lumo
             var size = BarSize();
             int pxW = (int)Math.Round(size.Width * scale);
             int pxH = (int)Math.Round(size.Height * scale);
-            pxW = Math.Min(pxW, wa.Width);
+            // A barra nunca passa de 98% da largura da tela; se os atalhos não couberem, eles diminuem um pouco.
+            int maxW = (int)Math.Floor(wa.Width * 0.98);
+            pxW = Math.Min(pxW, maxW);
+            FitPanel(pxW / scale);
             pxH = Math.Min(pxH, wa.Height);
             int x = wa.Left + (int)Math.Round((wa.Width - pxW) * Math.Clamp(S.PositionX, 0, 100) / 100.0);
             int y = wa.Top + (int)Math.Round((wa.Height - pxH) * Math.Clamp(S.PositionY, 0, 100) / 100.0);
@@ -218,6 +221,16 @@ namespace Lumo
             _pxW = pxW; _pxH = pxH;
             ApplyRegion();
             ScheduleRegion();
+        }
+
+        void FitPanel(double actualDip)
+        {
+            if (_panel == null) return;
+            double f = 1;
+            double content = RowContentWidth(S.CurrentRow) - _st.Padding * 2;
+            double room = actualDip - DotsWidth - _st.Padding * 2;
+            if (content > 0 && room > 0 && content > room + 0.5) f = Math.Clamp(room / content, 0.3, 1);
+            _panel.LayoutTransform = f < 0.999 ? new ScaleTransform(f, f) : null;
         }
 
         double RadiusPx()
@@ -507,9 +520,18 @@ namespace Lumo
             tg.Children.Add(slot.Move); tg.Children.Add(slot.ClickMove);
             host.RenderTransform = tg;
 
+            UIElement visual;
+            if (item.IsFolder)
+            {
+                visual = BuildFolderTile(item, size);
+                host.Children.Add(visual);
+            }
+            else
+            {
             var img = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
             img.Source = GetIcon(item.Path, (int)size);
+            visual = img;
             if (img.Source == null)
             {
                 host.Children.Add(new Border
@@ -519,11 +541,12 @@ namespace Lumo
                 });
             }
             host.Children.Add(img);
+            }
             root.Children.Add(host);
 
-            slot.Root = root; slot.IconHost = host; slot.Img = img; slot.Highlight = highlight;
+            slot.Root = root; slot.IconHost = host; slot.Img = visual; slot.Highlight = highlight;
 
-            string tip = string.IsNullOrWhiteSpace(item.Name) ? IconLoader.DisplayName(item.Path) : item.Name;
+            string tip = item.IsFolder ? FolderName(item) : string.IsNullOrWhiteSpace(item.Name) ? IconLoader.DisplayName(item.Path) : item.Name;
             if (S.ShowTooltips) root.ToolTip = tip;
             ToolTipService.SetInitialShowDelay(root, 450);
             ToolTipService.SetPlacement(root, S.PositionY > 50 ? System.Windows.Controls.Primitives.PlacementMode.Top : System.Windows.Controls.Primitives.PlacementMode.Bottom);
@@ -555,9 +578,10 @@ namespace Lumo
                 if (!pressed) return;
                 pressed = false; e.Handled = true;
                 PlayClick(slot);
-                Launch(item, false);
+                if (item.IsFolder) ToggleFolder(item);
+                else Launch(item, false);
             };
-            root.MouseRightButtonUp += (s, e) => { e.Handled = true; ShowItemMenu(slot); };
+            root.MouseRightButtonUp += (s, e) => { e.Handled = true; if (item.IsFolder) ShowFolderMenu(item); else ShowItemMenu(slot); };
             return slot;
         }
 
@@ -730,7 +754,7 @@ namespace Lumo
             }
         }
 
-        void Launch(BarItem item, bool admin)
+        public void Launch(BarItem item, bool admin)
         {
             try
             {
@@ -770,6 +794,7 @@ namespace Lumo
             if (n < 0 || n >= S.Rows.Count) return;
             if (n == S.CurrentRow) { ApplySettings(true); return; }
             if (dir == 0) dir = n > S.CurrentRow ? 1 : -1;
+            FolderWindow.Current?.BeginClose();
             S.CurrentRow = n;
             _st = S.EffectiveStyle(n);
             var p = BuildPanel(n);
@@ -870,6 +895,7 @@ namespace Lumo
         {
             cm.Items.Add(Mi("Adicionar aplicativo…", SymbolRegular.Add24, () => OpenPicker(-1)));
             cm.Items.Add(Mi("Adicionar divisor", SymbolRegular.LayoutRowTwo24, () => AddDivider(-1)));
+            cm.Items.Add(Mi("Nova pasta", SymbolRegular.FolderAdd24, () => AddFolder(-1, null)));
             cm.Items.Add(Mi("Nova linha", SymbolRegular.RowTriple24, AddRow));
             cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Configurações", SymbolRegular.Settings24, () => App.Current.OpenSettings()));
@@ -884,6 +910,7 @@ namespace Lumo
             cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Adicionar aplicativo…", SymbolRegular.Add24, () => OpenPicker(-1)));
             cm.Items.Add(Mi("Adicionar divisor", SymbolRegular.LayoutRowTwo24, () => AddDivider(-1)));
+            cm.Items.Add(Mi("Nova pasta", SymbolRegular.FolderAdd24, () => AddFolder(-1, null)));
             cm.Items.Add(Mi("Nova linha", SymbolRegular.RowTriple24, AddRow));
             cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Sair do Lumo", SymbolRegular.Dismiss24, () => App.Current.Quit()));
@@ -903,6 +930,18 @@ namespace Lumo
             if (idx > 0) cm.Items.Add(Mi("Mover para a esquerda", SymbolRegular.ArrowLeft24, () => MoveItem(item, idx - 1)));
             if (idx < items.Count - 1) cm.Items.Add(Mi("Mover para a direita", SymbolRegular.ArrowRight24, () => MoveItem(item, idx + 1)));
             cm.Items.Add(Mi("Adicionar divisor depois", SymbolRegular.LayoutRowTwo24, () => AddDivider(idx + 1)));
+            {
+                var fm = new MenuItem { Header = "Colocar em uma pasta", Icon = new SymbolIcon { Symbol = SymbolRegular.Folder24 } };
+                fm.Items.Add(Mi("Nova pasta", SymbolRegular.FolderAdd24, () => AddFolder(idx, item)));
+                var folders = items.Where(x => x.IsFolder).ToList();
+                if (folders.Count > 0) fm.Items.Add(new Separator());
+                foreach (var f in folders)
+                {
+                    var target = f;
+                    fm.Items.Add(Mi(FolderName(f), SymbolRegular.Folder24, () => MoveIntoFolder(item, target, -1)));
+                }
+                cm.Items.Add(fm);
+            }
             if (S.Rows.Count > 1)
             {
                 var mv = new MenuItem { Header = "Mover para outra linha", Icon = new SymbolIcon { Symbol = SymbolRegular.ArrowRight24 } };
@@ -923,7 +962,7 @@ namespace Lumo
             cm.IsOpen = true;
         }
 
-        static void OpenLocation(BarItem item)
+        public static void OpenLocation(BarItem item)
         {
             try
             {
@@ -999,8 +1038,9 @@ namespace Lumo
 
         void RemoveItem(BarItem item)
         {
-            CurItems.Remove(item);
+            S.ParentList(item)?.Remove(item);
             DeleteImportedIfUnused(item);
+            if (item.IsFolder && item.Children != null) foreach (var c in item.Children.ToList()) { item.Children.Remove(c); DeleteImportedIfUnused(c); }
             Changed();
         }
 
@@ -1009,7 +1049,7 @@ namespace Lumo
             try
             {
                 if (item.Kind != ItemKind.App || !item.Path.StartsWith(Store.ShortcutsDir, StringComparison.OrdinalIgnoreCase)) return;
-                bool used = S.Rows.Any(r => r.Items.Any(i => i != item && string.Equals(i.Path, item.Path, StringComparison.OrdinalIgnoreCase)));
+                bool used = S.AllItems().Any(i => i != item && i.Kind == ItemKind.App && string.Equals(i.Path, item.Path, StringComparison.OrdinalIgnoreCase));
                 if (!used && File.Exists(item.Path)) File.Delete(item.Path);
             }
             catch { }
@@ -1034,6 +1074,7 @@ namespace Lumo
         public void Changed()
         {
             ApplySettings(true);
+            FolderWindow.Current?.Refresh();
             SaveSoon();
             SettingsWindow.NotifyExternalChange();
         }
@@ -1061,11 +1102,42 @@ namespace Lumo
             return _panel.Children.Count;
         }
 
+        Slot _dropFolder;
+
+        /// <summary>A pasta da barra que está embaixo do mouse (só no miolo do ícone), se o item arrastado pode entrar nela.</summary>
+        Slot FolderUnder(DragEventArgs e)
+        {
+            if (e.Data.GetDataPresent(InternalFormat))
+            {
+                var dragged = S.AllItems().FirstOrDefault(x => x.Id == e.Data.GetData(InternalFormat) as string);
+                if (dragged == null || dragged.Kind != ItemKind.App) return null;
+            }
+            foreach (var s in _slots)
+            {
+                if (!s.Item.IsFolder || !s.IconHost.IsLoaded) continue;
+                var p = e.GetPosition(s.IconHost);
+                double w = s.IconHost.ActualWidth, h = s.IconHost.ActualHeight;
+                if (p.X >= w * 0.1 && p.X <= w * 0.9 && p.Y >= -h * 0.3 && p.Y <= h * 1.3) return s;
+            }
+            return null;
+        }
+
+        void SetDropFolder(Slot s)
+        {
+            if (_dropFolder == s) return;
+            if (_dropFolder != null && !_dropFolder.Hovered) AnimEl(_dropFolder.Highlight, OpacityProperty, 0, Dur(150));
+            _dropFolder = s;
+            if (s != null) AnimEl(s.Highlight, OpacityProperty, 1, Dur(120));
+        }
+
         void OnDragOver(object sender, DragEventArgs e)
         {
             bool internalDrag = e.Data.GetDataPresent(InternalFormat);
             if (!internalDrag && !e.Data.GetDataPresent(DataFormats.FileDrop)) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
             e.Effects = internalDrag ? DragDropEffects.Move : DragDropEffects.Copy;
+            var folder = FolderUnder(e);
+            SetDropFolder(folder);
+            if (folder != null) { DropMarker.Visibility = Visibility.Collapsed; e.Handled = true; return; }
             DropIndex(e, out double x);
             DropMarker.Height = Math.Max(16, _st.IconSize * 0.8);
             DropMarker.Margin = new Thickness(Math.Max(0, x - 1.5), 0, 0, 0);
@@ -1076,16 +1148,41 @@ namespace Lumo
         void OnDrop(object sender, DragEventArgs e)
         {
             DropMarker.Visibility = Visibility.Collapsed;
+            var folder = FolderUnder(e);
+            SetDropFolder(null);
+            if (folder != null)
+            {
+                if (e.Data.GetDataPresent(InternalFormat))
+                {
+                    var dragged = S.AllItems().FirstOrDefault(x => x.Id == e.Data.GetData(InternalFormat) as string);
+                    if (dragged != null && dragged != folder.Item) MoveIntoFolder(dragged, folder.Item, -1);
+                }
+                else if (e.Data.GetData(DataFormats.FileDrop) is string[] dropped && dropped.Length > 0)
+                    AddPathsToFolder(folder.Item, dropped, -1);
+                e.Handled = true;
+                return;
+            }
             int index = DropIndex(e, out _);
             if (e.Data.GetDataPresent(InternalFormat))
             {
                 var id = e.Data.GetData(InternalFormat) as string;
-                var item = CurItems.FirstOrDefault(x => x.Id == id);
+                var item = S.AllItems().FirstOrDefault(x => x.Id == id);
                 if (item != null)
                 {
-                    int old = CurItems.IndexOf(item);
-                    if (index > old) index--;
-                    MoveItem(item, index);
+                    var from = S.ParentList(item);
+                    if (from == CurItems)
+                    {
+                        int old = CurItems.IndexOf(item);
+                        if (index > old) index--;
+                        MoveItem(item, index);
+                    }
+                    else if (from != null)
+                    {
+                        // veio de dentro de uma pasta
+                        from.Remove(item);
+                        CurItems.Insert(Math.Clamp(index, 0, CurItems.Count), item);
+                        Changed();
+                    }
                 }
             }
             else if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)

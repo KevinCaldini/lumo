@@ -17,7 +17,7 @@ namespace Lumo
     public enum ClickAnim { None, Press, Bounce, Ripple, Spin }
     public enum IntroAnim { None, Fade, SlideDown, SlideUp, Pop }
     public enum RowTransition { Slide, Fade, None }
-    public enum ItemKind { App, Divider }
+    public enum ItemKind { App, Divider, Folder }
     public enum DotShape { Circle, Square, RoundedSquare, Diamond, Triangle, Star, Hexagon, Pill }
 
     public class BarItem
@@ -26,6 +26,19 @@ namespace Lumo
         public string Path { get; set; } = "";
         public string Name { get; set; } = "";
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+        // Só para pastas
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<BarItem> Children { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string FolderColor { get; set; }
+        /// <summary>0 = usa o padrão geral.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int FolderCols { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int FolderRows { get; set; }
+
+        [JsonIgnore] public bool IsFolder => Kind == ItemKind.Folder;
     }
 
     /// <summary>Tudo que pode ser personalizado por linha.</summary>
@@ -101,6 +114,30 @@ namespace Lumo
         public IntroAnim Intro { get; set; } = IntroAnim.Fade;
         public bool ShowTooltips { get; set; } = true;
 
+        // Pastas
+        public int FolderCols { get; set; } = 4;   // 1..7
+        public int FolderRows { get; set; } = 3;   // 1..5
+        public const int MaxFolderCols = 7, MaxFolderRows = 5;
+
+        public int ColsFor(BarItem f) => Math.Clamp(f.FolderCols > 0 ? f.FolderCols : FolderCols, 1, MaxFolderCols);
+        public int RowsFor(BarItem f) => Math.Clamp(f.FolderRows > 0 ? f.FolderRows : FolderRows, 1, MaxFolderRows);
+
+        /// <summary>Todos os itens, incluindo os que estão dentro de pastas.</summary>
+        public IEnumerable<BarItem> AllItems() =>
+            Rows.SelectMany(r => r.Items).SelectMany(i => i.IsFolder ? new[] { i }.Concat(i.Children ?? new List<BarItem>()) : new[] { i });
+
+        /// <summary>A lista (linha ou pasta) que contém o item.</summary>
+        public List<BarItem> ParentList(BarItem item)
+        {
+            foreach (var r in Rows)
+            {
+                if (r.Items.Contains(item)) return r.Items;
+                foreach (var f in r.Items.Where(x => x.IsFolder))
+                    if (f.Children != null && f.Children.Contains(item)) return f.Children;
+            }
+            return null;
+        }
+
         // Sistema
         public bool StartWithWindows { get; set; } = false;
         public bool TrayIcon { get; set; } = true;
@@ -120,10 +157,32 @@ namespace Lumo
         {
             Rows ??= new List<BarRow>();
             if (Rows.Count == 0) Rows.Add(new BarRow { Name = "Linha 1" });
-            foreach (var r in Rows) { r.Items ??= new List<BarItem>(); r.Style ??= new BarStyle(); r.Overridden ??= new HashSet<string>(); }
+            foreach (var r in Rows)
+            {
+                r.Items ??= new List<BarItem>(); r.Style ??= new BarStyle(); r.Overridden ??= new HashSet<string>();
+                foreach (var f in r.Items.Where(x => x.IsFolder))
+                {
+                    f.Children ??= new List<BarItem>();
+                    f.Children.RemoveAll(c => c == null || c.Kind != ItemKind.App);
+                    f.FolderColor ??= FolderColors.Default;
+                }
+            }
+            FolderCols = Math.Clamp(FolderCols, 1, MaxFolderCols);
+            FolderRows = Math.Clamp(FolderRows, 1, MaxFolderRows);
             Style ??= new BarStyle();
             CurrentRow = Math.Clamp(CurrentRow, 0, Rows.Count - 1);
         }
+    }
+
+    public static class FolderColors
+    {
+        public const string Default = "#FFFFFF";
+        public static readonly (string hex, string name)[] All =
+        {
+            ("#FFFFFF", "Vidro"), ("#60A5FA", "Azul"), ("#22D3EE", "Ciano"), ("#34D399", "Verde"),
+            ("#FACC15", "Amarelo"), ("#FB923C", "Laranja"), ("#F87171", "Vermelho"), ("#F472B6", "Rosa"),
+            ("#A78BFA", "Roxo"), ("#1F2937", "Grafite"),
+        };
     }
 
     public static class Store
