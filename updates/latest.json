@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "file": "Lumo-Instalador-1.5.0.exe",
-  "sha256": "ae9d7460ad8da9096b93957a1717ba9730d6a0f1bf89c2f0541962f42faadd72",
-  "notes": "- Novo: pastas de aplicativos na barra\n- A barra não passa de 98% da largura da tela\n- Visual: nome do atalho centralizado no estilo do Windows 11"
+  "version": "1.5.1",
+  "file": "Lumo-Instalador-1.5.1.exe",
+  "sha256": "d940ba25d8690383933ffbcd2b8eb4ad390a61e1f21e6ac376dbbc9994575a7e",
+  "notes": "- Corrigido: a barra sumia depois de usar \"Mostrar área de trabalho\""
 }
