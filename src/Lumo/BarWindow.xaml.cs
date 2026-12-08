@@ -642,6 +642,9 @@ namespace Lumo
                 _tipMeasure = new Border { Padding = _tipBox.Padding, Child = _tipMeasureText };
             }
             _tipMeasureText.Text = text;
+            // fora da tela o WPF não refaz a medida sozinho: força, senão volta a largura do nome anterior
+            _tipMeasureText.InvalidateMeasure();
+            _tipMeasure.InvalidateMeasure();
             _tipMeasure.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             return _tipMeasure.DesiredSize;
         }
@@ -681,15 +684,10 @@ namespace Lumo
             // posição final já calculada com a largura do nome novo
             var (nx, ny) = TipSpot(target, text);
             _tip.VerticalOffset = ny;
-            _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, Ease(nx, 160));
-            var fadeOut = Ease(0, 70);
-            fadeOut.Completed += (s, e) =>
-            {
-                if (_tipTarget != target) return;
-                _tipText.Text = text;
-                _tipText.BeginAnimation(OpacityProperty, Ease(1, 110));
-            };
-            _tipText.BeginAnimation(OpacityProperty, fadeOut);
+            _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, Ease(nx, 140));
+            // caixa e nome andam juntos: o nome troca na hora, sem a caixa ficar vazia
+            _tipText.BeginAnimation(OpacityProperty, null); _tipText.Opacity = 1;
+            _tipText.Text = text;
         }
 
         void FadeTipOut()
