@@ -1,5 +1,15 @@
 # Notas de atualização do Lumo
 
+## 1.5.0
+- Novo: pastas de aplicativos na barra. Crie com o botão direito ("Nova pasta" ou "Colocar em uma pasta") e arraste apps para dentro.
+- A pasta abre saindo de dentro do ícone, embaixo da barra (ou em cima, se a barra estiver embaixo) e sem sair da tela.
+- A pasta se ajusta à quantidade de apps: padrão 3 × 3, até 7 colunas e 5 linhas. Passando disso, ela rola. Dá para mudar o tamanho de cada pasta.
+- Cor da pasta à sua escolha, com fundo de vidro desfocado. Pasta nova nasce grafite.
+- Nova aba "Pastas" nas configurações.
+- A barra não passa mais de 98% da largura da tela. Se os atalhos não couberem, eles diminuem um pouco.
+- Visual: o nome do atalho aparece na hora, centralizado no ícone, no estilo do Windows 11, e desliza de um ícone para o outro.
+- Os ícones carregam mais rápido (ficam guardados na memória).
+
 ## 1.4.1
 - Visual: ícone novo no estilo do Windows 11, com o mesmo desenho e fundo cinza-azulado do sistema.
 

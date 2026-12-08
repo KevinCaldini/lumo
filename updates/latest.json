@@ -1,6 +1,6 @@
 {
-  "version": "1.4.1",
-  "file": "Lumo-Instalador-1.4.1.exe",
-  "sha256": "11a2edef5cc031c93fd79c7e379e8715173d6bc5e8a16a3910724b9d4d1de0c6",
-  "notes": "- Visual: ícone novo no estilo do Windows 11"
+  "version": "1.5.0",
+  "file": "Lumo-Instalador-1.5.0.exe",
+  "sha256": "ae9d7460ad8da9096b93957a1717ba9730d6a0f1bf89c2f0541962f42faadd72",
+  "notes": "- Novo: pastas de aplicativos na barra\n- A barra não passa de 98% da largura da tela\n- Visual: nome do atalho centralizado no estilo do Windows 11"
 }
