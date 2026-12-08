@@ -30,7 +30,7 @@ namespace Lumo
         static AppSettings S => App.Settings;
 
         const double Pad = 12, CellW = 84, CellH = 88, HeaderH = 38, Gap = 8, IconSize = 40, MinWidth2 = 2 * CellW + 2 * Pad;
-        const double OpenMs = 195, CloseMs = 130;
+        const double OpenMs = 230, CloseMs = 150;
 
         IntPtr _hwnd;
         readonly Border _tint, _outline;
@@ -172,11 +172,22 @@ namespace Lumo
             double mix = lum > 0.8 ? 0.10 : lum < 0.25 ? 0.5 : 0.24;
             byte R(byte a, byte b) => (byte)Math.Round(a + (b - a) * mix);
             var baseC = Color.FromRgb(0x1E, 0x1E, 0x1E);
-            _tint.Background = new SolidColorBrush(Color.FromArgb(0xB4, R(baseC.R, c.R), R(baseC.G, c.G), R(baseC.B, c.B)));
+            _tintColor = Color.FromRgb(R(baseC.R, c.R), R(baseC.G, c.G), R(baseC.B, c.B));
+            UpdateTint();
         }
 
+        Color _tintColor = Color.FromRgb(0x1E, 0x1E, 0x1E);
+        bool _blurOn;
+
+        // Sem desfoque (durante a animação) o fundo fica um pouco mais fechado, para a troca não aparecer.
+        void UpdateTint() => _tint.Background = new SolidColorBrush(Color.FromArgb(_blurOn ? (byte)0xB4 : (byte)0xE6, _tintColor.R, _tintColor.G, _tintColor.B));
+
+        /// <summary>O desfoque do Windows pinta de preto toda parte transparente da janela,
+        /// então ele só fica ligado com o painel parado, cobrindo a janela inteira.</summary>
         void SetBlur(bool on)
         {
+            _blurOn = on;
+            UpdateTint();
             if (_hwnd == IntPtr.Zero) return;
             if (on) Native.SetAccent(_hwnd, Native.AccentState.EnableAcrylicBlurBehind, 0x01101010);
             else Native.SetAccent(_hwnd, Native.AccentState.Disabled, 0);
@@ -430,18 +441,6 @@ namespace Lumo
             _ps.ScaleY = Math.Max(0.01, r.Height / _to.Height);
             _pt.X = (r.X - _to.X) / _sc;
             _pt.Y = (r.Y - _to.Y) / _sc;
-            if (_hwnd == IntPtr.Zero) return;
-            var c = Rect.Intersect(r, _win);
-            IntPtr rgn;
-            if (c.IsEmpty || c.Width < 1 || c.Height < 1) rgn = Native.CreateRectRgn(0, 0, 0, 0);
-            else
-            {
-                int x1 = (int)Math.Round(c.X - _win.X), y1 = (int)Math.Round(c.Y - _win.Y);
-                int x2 = (int)Math.Round(c.Right - _win.X), y2 = (int)Math.Round(c.Bottom - _win.Y);
-                int d = (int)Math.Round(16 * _sc);
-                rgn = Native.CreateRoundRectRgn(x1, y1, x2 + 1, y2 + 1, d, d);
-            }
-            Native.SetWindowRgn(_hwnd, rgn, true);
         }
 
         /// <summary>Painel parado no tamanho final: sem recorte, cantos do próprio Windows 11.</summary>
@@ -449,14 +448,8 @@ namespace Lumo
         {
             _ps.ScaleX = _ps.ScaleY = 1;
             _pt.X = _pt.Y = 0;
-            if (_hwnd == IntPtr.Zero) return;
-            Native.SetWindowRgn(_hwnd, IntPtr.Zero, true);
             SetCorners(true);
-        }
-
-        void HideAll()
-        {
-            if (_hwnd != IntPtr.Zero) Native.SetWindowRgn(_hwnd, Native.CreateRectRgn(0, 0, 0, 0), true);
+            SetBlur(true);
         }
 
         void SetRect(Rect r)
@@ -474,7 +467,6 @@ namespace Lumo
             _tint.Opacity = 0; _outline.Opacity = 0;
             Show();
             SetCorners(false);
-            HideAll();                     // invisível até começar a animação
             _to = Place(a);
             LayoutWindow();
             Frame(_from);
@@ -482,7 +474,6 @@ namespace Lumo
             {
                 if (_closing) return;
                 _shown = true;
-                SetBlur(true);
                 _tint.Opacity = 1; _outline.Opacity = 1;
                 Activate();
                 Animate(true, () => { FrameFinal(); if (_renameOnOpen) StartRename(); });
@@ -518,6 +509,7 @@ namespace Lumo
             if (!_shown) { CloseNow(); return; }
             var a = App.Bar?.AnchorFor(Folder);
             if (a != null && a.Tile.Width > 0) _from = a.Tile;
+            SetBlur(false);
             SetCorners(false);
             Animate(false, CloseNow);
         }
