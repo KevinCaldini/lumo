@@ -30,7 +30,7 @@ namespace Lumo
         static AppSettings S => App.Settings;
 
         const double Pad = 12, CellW = 84, CellH = 88, HeaderH = 38, Gap = 8, IconSize = 40, MinWidth2 = 2 * CellW + 2 * Pad;
-        const double OpenMs = 260, CloseMs = 170;
+        const double OpenMs = 195, CloseMs = 130;
 
         IntPtr _hwnd;
         readonly Border _tint, _outline;
@@ -406,30 +406,52 @@ namespace Lumo
             return new Rect(Math.Round(x), Math.Round(y), Math.Round(w), Math.Round(h));
         }
 
-        /// <summary>Posiciona a janela uma vez só, cobrindo a pasta e o painel.</summary>
+        /// <summary>A janela fica sempre do tamanho final do painel; durante a animação ela é recortada.</summary>
         void LayoutWindow()
         {
-            var w = Rect.Union(_to, _from);
-            _win = new Rect(Math.Floor(w.X), Math.Floor(w.Y), Math.Ceiling(w.Width) + 1, Math.Ceiling(w.Height) + 1);
+            _win = _to;
             SetRect(_win);
             _panel.Width = _content.Width; _panel.Height = _content.Height;
-            _panel.Margin = new Thickness((_to.X - _win.X) / _sc, (_to.Y - _win.Y) / _sc, 0, 0);
+            _panel.Margin = new Thickness(0);
         }
 
-        double _tileRadius = 8;
+        void SetCorners(bool dwmRound)
+        {
+            if (_hwnd == IntPtr.Zero) return;
+            int v = dwmRound ? 2 : Native.DWMWCP_DONOTROUND;
+            Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref v, 4);
+        }
 
-        /// <summary>Desenha o painel ocupando o retângulo r (pixels) e recorta a janela nele.</summary>
-        void Frame(Rect r, double k)
+        /// <summary>Desenha o painel ocupando o retângulo r (pixels) e recorta a janela nele.
+        /// A parte que cairia fora da janela (em cima da barra) simplesmente não aparece.</summary>
+        void Frame(Rect r)
         {
             _ps.ScaleX = Math.Max(0.01, r.Width / _to.Width);
             _ps.ScaleY = Math.Max(0.01, r.Height / _to.Height);
             _pt.X = (r.X - _to.X) / _sc;
             _pt.Y = (r.Y - _to.Y) / _sc;
             if (_hwnd == IntPtr.Zero) return;
-            int x = (int)Math.Round(r.X - _win.X), y = (int)Math.Round(r.Y - _win.Y);
-            int d = (int)Math.Round(2 * Lerp(_tileRadius, 8 * _sc, k));
-            var rgn = Native.CreateRoundRectRgn(x, y, x + (int)Math.Round(r.Width) + 1, y + (int)Math.Round(r.Height) + 1, d, d);
+            var c = Rect.Intersect(r, _win);
+            IntPtr rgn;
+            if (c.IsEmpty || c.Width < 1 || c.Height < 1) rgn = Native.CreateRectRgn(0, 0, 0, 0);
+            else
+            {
+                int x1 = (int)Math.Round(c.X - _win.X), y1 = (int)Math.Round(c.Y - _win.Y);
+                int x2 = (int)Math.Round(c.Right - _win.X), y2 = (int)Math.Round(c.Bottom - _win.Y);
+                int d = (int)Math.Round(16 * _sc);
+                rgn = Native.CreateRoundRectRgn(x1, y1, x2 + 1, y2 + 1, d, d);
+            }
             Native.SetWindowRgn(_hwnd, rgn, true);
+        }
+
+        /// <summary>Painel parado no tamanho final: sem recorte, cantos do próprio Windows 11.</summary>
+        void FrameFinal()
+        {
+            _ps.ScaleX = _ps.ScaleY = 1;
+            _pt.X = _pt.Y = 0;
+            if (_hwnd == IntPtr.Zero) return;
+            Native.SetWindowRgn(_hwnd, IntPtr.Zero, true);
+            SetCorners(true);
         }
 
         void HideAll()
@@ -449,13 +471,13 @@ namespace Lumo
         {
             _from = a.Tile;
             _sc = a.Scale <= 0 ? 1 : a.Scale;
-            _tileRadius = a.Tile.Width * 0.24;
             _tint.Opacity = 0; _outline.Opacity = 0;
             Show();
+            SetCorners(false);
             HideAll();                     // invisível até começar a animação
             _to = Place(a);
             LayoutWindow();
-            Frame(_from, 0);
+            Frame(_from);
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_closing) return;
@@ -463,7 +485,7 @@ namespace Lumo
                 SetBlur(true);
                 _tint.Opacity = 1; _outline.Opacity = 1;
                 Activate();
-                Animate(true, () => { if (_renameOnOpen) StartRename(); });
+                Animate(true, () => { FrameFinal(); if (_renameOnOpen) StartRename(); });
             }), DispatcherPriority.Render);
         }
 
@@ -483,9 +505,8 @@ namespace Lumo
                 _to = Place(a);
                 _scroll.ScrollToVerticalOffset(off);
                 _sc = a.Scale <= 0 ? 1 : a.Scale;
-                _tileRadius = a.Tile.Width * 0.24;
                 LayoutWindow();
-                if (!_animating) { Frame(_to, 1); _content.Opacity = 1; }
+                if (!_animating) { FrameFinal(); _content.Opacity = 1; }
             }), DispatcherPriority.ApplicationIdle);
         }
 
@@ -496,11 +517,8 @@ namespace Lumo
             LastClosedId = Folder.Id; LastClosedAt = DateTime.Now;
             if (!_shown) { CloseNow(); return; }
             var a = App.Bar?.AnchorFor(Folder);
-            if (a != null && a.Tile.Width > 0)
-            {
-                // a pasta pode ter mudado de lugar; só ajusta se ainda estiver dentro da janela
-                if (_win.Contains(a.Tile)) _from = a.Tile;
-            }
+            if (a != null && a.Tile.Width > 0) _from = a.Tile;
+            SetCorners(false);
             Animate(false, CloseNow);
         }
 
@@ -541,7 +559,7 @@ namespace Lumo
             // abrir: desacelera no fim (como os painéis do Windows 11); fechar: acelera para dentro da pasta
             double k = _opening ? 1 - Math.Pow(1 - t, 4) : 1 - (t * t * (3 - 2 * t));
             var r = new Rect(Lerp(_from.X, _to.X, k), Lerp(_from.Y, _to.Y, k), Lerp(_from.Width, _to.Width, k), Lerp(_from.Height, _to.Height, k));
-            Frame(r, k);
+            Frame(r);
             _content.Opacity = _opening ? Math.Clamp((t - 0.15) / 0.55, 0, 1) : Math.Clamp(1 - t / 0.55, 0, 1);
             if (t >= 1)
             {
