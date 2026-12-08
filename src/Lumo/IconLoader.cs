@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -121,6 +122,20 @@ namespace Lumo
                 return result;
             }
             catch { src.Freeze(); return src; }
+        }
+
+        static readonly Dictionary<string, ImageSource> _cache = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+
+        public static bool IsCached(string path) => path != null && _cache.ContainsKey(path);
+
+        /// <summary>Ícone guardado na memória: cada atalho é lido do disco uma vez só.</summary>
+        public static ImageSource Cached(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (_cache.TryGetValue(path, out var v)) return v;
+            v = Load(path, 64);
+            _cache[path] = v;
+            return v;
         }
 
         public static ImageSource Load(string path, int size)

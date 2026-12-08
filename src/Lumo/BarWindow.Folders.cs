@@ -92,6 +92,25 @@ namespace Lumo
             return tile;
         }
 
+        bool _preloading;
+
+        /// <summary>Lê os ícones de dentro das pastas aos poucos, quando o PC está ocioso,
+        /// para a pasta abrir na hora.</summary>
+        void PreloadFolderIcons()
+        {
+            if (_preloading) return;
+            _preloading = true;
+            void Next()
+            {
+                var path = S.Rows.SelectMany(r => r.Items).Where(x => x.IsFolder && x.Children != null)
+                    .SelectMany(x => x.Children).Select(x => x.Path).FirstOrDefault(p => !string.IsNullOrEmpty(p) && !IconLoader.IsCached(p));
+                if (path == null) { _preloading = false; return; }
+                IconLoader.Cached(path);
+                Dispatcher.BeginInvoke(new Action(Next), DispatcherPriority.ApplicationIdle);
+            }
+            Dispatcher.BeginInvoke(new Action(Next), DispatcherPriority.ApplicationIdle);
+        }
+
         // ------------------------------------------------------------------ abrir / posição
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]

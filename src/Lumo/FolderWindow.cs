@@ -35,7 +35,11 @@ namespace Lumo
         IntPtr _hwnd;
         readonly Border _tint, _outline;
         readonly Grid _content;
-        readonly Viewbox _vb;
+        readonly Grid _panel;
+        readonly ScaleTransform _ps = new ScaleTransform();
+        readonly TranslateTransform _pt = new TranslateTransform();
+        Rect _win;            // janela (pixels): pasta + painel
+        double _sc = 1;
         readonly WrapPanel _grid;
         readonly ScrollViewer _scroll;
         readonly TextBox _title;
@@ -125,10 +129,15 @@ namespace Lumo
             Grid.SetRow(_scroll, 1);
             _content.Children.Add(_scroll);
 
-            root.Children.Add(_tint);
-            _vb = new Viewbox { Stretch = Stretch.Fill, Child = _content };
-            root.Children.Add(_vb);
-            root.Children.Add(_outline);
+            // O painel tem tamanho fixo; a animação só mexe na transformação e no recorte da janela
+            // (nada de redimensionar a janela a cada quadro, que é o que travava).
+            _panel = new Grid { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, RenderTransformOrigin = new Point(0, 0) };
+            var tg = new TransformGroup(); tg.Children.Add(_ps); tg.Children.Add(_pt);
+            _panel.RenderTransform = tg;
+            _panel.Children.Add(_tint);
+            _panel.Children.Add(_content);
+            _panel.Children.Add(_outline);
+            root.Children.Add(_panel);
             Content = root;
 
             Deactivated += (s, e) => { if (!_dragging) BeginClose(); };
@@ -148,7 +157,7 @@ namespace Lumo
             Native.SetWindowLongPtr(_hwnd, Native.GWL_EXSTYLE, new IntPtr(ex));
             int v = 1;
             Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref v, 4);
-            v = 2; // cantos arredondados do Windows 11
+            v = Native.DWMWCP_DONOTROUND; // os cantos vêm do recorte da janela
             Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref v, 4);
             v = Native.DWMWA_COLOR_NONE;
             Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_BORDER_COLOR, ref v, 4);
@@ -251,7 +260,7 @@ namespace Lumo
         Border AppCell(BarItem item)
         {
             FrameworkElement icon;
-            var src = IconLoader.Load(item.Path, (int)Math.Ceiling(IconSize * 2));
+            var src = IconLoader.Cached(item.Path);
             if (src != null)
             {
                 var img = new Image { Source = src, Width = IconSize, Height = IconSize, Stretch = Stretch.Uniform };
@@ -397,6 +406,37 @@ namespace Lumo
             return new Rect(Math.Round(x), Math.Round(y), Math.Round(w), Math.Round(h));
         }
 
+        /// <summary>Posiciona a janela uma vez só, cobrindo a pasta e o painel.</summary>
+        void LayoutWindow()
+        {
+            var w = Rect.Union(_to, _from);
+            _win = new Rect(Math.Floor(w.X), Math.Floor(w.Y), Math.Ceiling(w.Width) + 1, Math.Ceiling(w.Height) + 1);
+            SetRect(_win);
+            _panel.Width = _content.Width; _panel.Height = _content.Height;
+            _panel.Margin = new Thickness((_to.X - _win.X) / _sc, (_to.Y - _win.Y) / _sc, 0, 0);
+        }
+
+        double _tileRadius = 8;
+
+        /// <summary>Desenha o painel ocupando o retângulo r (pixels) e recorta a janela nele.</summary>
+        void Frame(Rect r, double k)
+        {
+            _ps.ScaleX = Math.Max(0.01, r.Width / _to.Width);
+            _ps.ScaleY = Math.Max(0.01, r.Height / _to.Height);
+            _pt.X = (r.X - _to.X) / _sc;
+            _pt.Y = (r.Y - _to.Y) / _sc;
+            if (_hwnd == IntPtr.Zero) return;
+            int x = (int)Math.Round(r.X - _win.X), y = (int)Math.Round(r.Y - _win.Y);
+            int d = (int)Math.Round(2 * Lerp(_tileRadius, 8 * _sc, k));
+            var rgn = Native.CreateRoundRectRgn(x, y, x + (int)Math.Round(r.Width) + 1, y + (int)Math.Round(r.Height) + 1, d, d);
+            Native.SetWindowRgn(_hwnd, rgn, true);
+        }
+
+        void HideAll()
+        {
+            if (_hwnd != IntPtr.Zero) Native.SetWindowRgn(_hwnd, Native.CreateRectRgn(0, 0, 0, 0), true);
+        }
+
         void SetRect(Rect r)
         {
             if (_hwnd == IntPtr.Zero) return;
@@ -408,24 +448,22 @@ namespace Lumo
         void Start(BarWindow.FolderAnchor a)
         {
             _from = a.Tile;
+            _sc = a.Scale <= 0 ? 1 : a.Scale;
+            _tileRadius = a.Tile.Width * 0.24;
             _tint.Opacity = 0; _outline.Opacity = 0;
-            Show();                        // ainda invisível (sem desfoque e sem conteúdo)
+            Show();
+            HideAll();                     // invisível até começar a animação
             _to = Place(a);
-            SetRect(_to);                  // acerta a escala do monitor antes de animar
+            LayoutWindow();
+            Frame(_from, 0);
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_closing) return;
                 _shown = true;
-                SetRect(_from);
                 SetBlur(true);
                 _tint.Opacity = 1; _outline.Opacity = 1;
                 Activate();
-                Animate(true, () =>
-                {
-                    // tamanho final: sem escala, texto nítido
-                    if (Math.Abs(ActualWidth - _content.Width) < 2.5 && Math.Abs(ActualHeight - _content.Height) < 2.5) _vb.Stretch = Stretch.None;
-                    if (_renameOnOpen) StartRename();
-                });
+                Animate(true, () => { if (_renameOnOpen) StartRename(); });
             }), DispatcherPriority.Render);
         }
 
@@ -444,7 +482,10 @@ namespace Lumo
                 _from = a.Tile;
                 _to = Place(a);
                 _scroll.ScrollToVerticalOffset(off);
-                if (!_animating) { SetRect(_to); _content.Opacity = 1; }
+                _sc = a.Scale <= 0 ? 1 : a.Scale;
+                _tileRadius = a.Tile.Width * 0.24;
+                LayoutWindow();
+                if (!_animating) { Frame(_to, 1); _content.Opacity = 1; }
             }), DispatcherPriority.ApplicationIdle);
         }
 
@@ -455,8 +496,11 @@ namespace Lumo
             LastClosedId = Folder.Id; LastClosedAt = DateTime.Now;
             if (!_shown) { CloseNow(); return; }
             var a = App.Bar?.AnchorFor(Folder);
-            if (a != null) _from = a.Tile;
-            _vb.Stretch = Stretch.Fill;
+            if (a != null && a.Tile.Width > 0)
+            {
+                // a pasta pode ter mudado de lugar; só ajusta se ainda estiver dentro da janela
+                if (_win.Contains(a.Tile)) _from = a.Tile;
+            }
             Animate(false, CloseNow);
         }
 
@@ -497,7 +541,7 @@ namespace Lumo
             // abrir: desacelera no fim (como os painéis do Windows 11); fechar: acelera para dentro da pasta
             double k = _opening ? 1 - Math.Pow(1 - t, 4) : 1 - (t * t * (3 - 2 * t));
             var r = new Rect(Lerp(_from.X, _to.X, k), Lerp(_from.Y, _to.Y, k), Lerp(_from.Width, _to.Width, k), Lerp(_from.Height, _to.Height, k));
-            SetRect(r);
+            Frame(r, k);
             _content.Opacity = _opening ? Math.Clamp((t - 0.15) / 0.55, 0, 1) : Math.Clamp(1 - t / 0.55, 0, 1);
             if (t >= 1)
             {

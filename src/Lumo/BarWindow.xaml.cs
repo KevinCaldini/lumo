@@ -142,6 +142,7 @@ namespace Lumo
             PositionWindow();
             ApplyBackdrop();
             ApplyLayer();
+            PreloadFolderIcons();
             if (App.Current != null) App.Current.UpdateTray();
         }
 
@@ -587,11 +588,7 @@ namespace Lumo
 
         ImageSource GetIcon(string path, int size)
         {
-            string key = path + "|" + size;
-            if (IconCache.TryGetValue(key, out var src)) return src;
-            src = IconLoader.Load(path, size);
-            if (src != null) IconCache[key] = src;
-            return src;
+            return IconLoader.Cached(path);
         }
 
         // ------------------------------------------------------------------ hover
