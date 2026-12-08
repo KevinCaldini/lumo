@@ -555,8 +555,8 @@ namespace Lumo
             if (S.ShowTooltips)
             {
                 root.MouseEnter += (s, e) => ShowTipSoon(root, tip);
-                root.MouseLeave += (s, e) => HideTip();
-                root.PreviewMouseDown += (s, e) => HideTip();
+                root.MouseLeave += (s, e) => HideTip(false);
+                root.PreviewMouseDown += (s, e) => HideTip(true);
             }
 
             Point down = new Point(); bool pressed = false;
@@ -611,11 +611,11 @@ namespace Lumo
                 {
                     AllowsTransparency = true, Placement = System.Windows.Controls.Primitives.PlacementMode.Custom,
                     StaysOpen = true, IsHitTestVisible = false, Focusable = false,
-                    Child = new Border
+                    // igual à dica do Windows 11: grafite, sem borda, cantos levemente arredondados
+                    Child = _tipBox = new Border
                     {
-                        Background = new SolidColorBrush(Color.FromRgb(0x2C, 0x2C, 0x2C)),
-                        BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 255, 255, 255)), BorderThickness = new Thickness(1),
-                        CornerRadius = new CornerRadius(5), Padding = new Thickness(9, 5, 9, 6), Child = _tipText
+                        Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B)),
+                        CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 8, 6, 8), Child = _tipText, Opacity = 0
                     },
                     CustomPopupPlacementCallback = (popup, targetSize, offset) =>
                     {
@@ -629,25 +629,40 @@ namespace Lumo
                         return S.PositionY > 50 ? new[] { a, b } : new[] { b, a };
                     }
                 };
-                _tipTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
-                _tipTimer.Tick += (s, e) =>
-                {
-                    _tipTimer.Stop();
-                    if (_tipTarget == null || !_tipTarget.IsMouseOver) return;
-                    _tip.PlacementTarget = _tipTarget;
-                    _tip.IsOpen = true;
-                };
+                _tipTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
+                _tipTimer.Tick += (s, e) => { _tipTimer.Stop(); FadeTip(false); };
             }
-            HideTip();
+            _tipTimer.Stop();   // veio de outro ícone: troca na hora, sem piscar
+            bool visible = _tip.IsOpen && _tipBox.Opacity > 0.05;
             _tipTarget = target;
             _tipText.Text = text;
-            _tipTimer.Start();
+            _tip.PlacementTarget = target;
+            if (_tip.IsOpen) _tip.IsOpen = false;
+            _tip.IsOpen = true;
+            if (visible) { _tipBox.BeginAnimation(OpacityProperty, null); _tipBox.Opacity = 1; }
+            else FadeTip(true);
         }
 
-        void HideTip()
+        System.Windows.Controls.Border _tipBox;
+
+        void FadeTip(bool show)
         {
-            _tipTimer?.Stop();
-            if (_tip != null) _tip.IsOpen = false;
+            var a = new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(show ? 110 : 120)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            if (!show) a.Completed += (s, e) => { if (_tipBox.Opacity < 0.05 && _tip != null) _tip.IsOpen = false; };
+            _tipBox.BeginAnimation(OpacityProperty, a);
+        }
+
+        void HideTip(bool now)
+        {
+            if (_tip == null) return;
+            if (now)
+            {
+                _tipTimer.Stop();
+                _tipBox.BeginAnimation(OpacityProperty, null);
+                _tipBox.Opacity = 0;
+                _tip.IsOpen = false;
+            }
+            else { _tipTimer.Stop(); _tipTimer.Start(); }
         }
 
         /// <summary>Distância (DIP) do topo do atalho até a borda de baixo da barra.</summary>
