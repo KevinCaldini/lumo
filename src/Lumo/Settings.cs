@@ -115,7 +115,8 @@ namespace Lumo
         public bool ShowTooltips { get; set; } = true;
 
         // Pastas
-        public int FolderCols { get; set; } = 4;   // 1..7
+        public int FolderCols { get; set; } = 3;   // 1..7
+        public int FolderDefaultsVersion { get; set; } = 0;
         public int FolderRows { get; set; } = 3;   // 1..5
         public const int MaxFolderCols = 7, MaxFolderRows = 5;
 
@@ -167,6 +168,12 @@ namespace Lumo
                     f.FolderColor ??= FolderColors.Default;
                 }
             }
+            if (FolderDefaultsVersion < 1)
+            {
+                // o padrão das pastas passou de 4 × 3 para 3 × 3
+                if (FolderCols == 4) FolderCols = 3;
+                FolderDefaultsVersion = 1;
+            }
             FolderCols = Math.Clamp(FolderCols, 1, MaxFolderCols);
             FolderRows = Math.Clamp(FolderRows, 1, MaxFolderRows);
             Style ??= new BarStyle();
@@ -176,12 +183,12 @@ namespace Lumo
 
     public static class FolderColors
     {
-        public const string Default = "#FFFFFF";
+        public const string Default = "#2B2B2B";
         public static readonly (string hex, string name)[] All =
         {
-            ("#FFFFFF", "Vidro"), ("#60A5FA", "Azul"), ("#22D3EE", "Ciano"), ("#34D399", "Verde"),
+            ("#2B2B2B", "Grafite"), ("#FFFFFF", "Vidro"), ("#60A5FA", "Azul"), ("#22D3EE", "Ciano"), ("#34D399", "Verde"),
             ("#FACC15", "Amarelo"), ("#FB923C", "Laranja"), ("#F87171", "Vermelho"), ("#F472B6", "Rosa"),
-            ("#A78BFA", "Roxo"), ("#1F2937", "Grafite"),
+            ("#A78BFA", "Roxo"),
         };
     }
 

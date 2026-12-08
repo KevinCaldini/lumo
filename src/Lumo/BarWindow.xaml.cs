@@ -524,7 +524,11 @@ namespace Lumo
             UIElement visual;
             if (item.IsFolder)
             {
-                visual = BuildFolderTile(item, size);
+                // a pasta fica um pouco maior que os ícones, como no Menu Iniciar
+                double fs = Math.Round(size * 1.12);
+                host.Width = host.Height = fs;
+                root.Width = Math.Max(root.Width, fs);
+                visual = BuildFolderTile(item, fs);
                 host.Children.Add(visual);
             }
             else

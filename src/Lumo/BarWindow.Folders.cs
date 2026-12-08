@@ -34,8 +34,6 @@ namespace Lumo
                 Width = size, Height = size,
                 CornerRadius = new CornerRadius(size * 0.24),
                 Background = FolderFill(f.FolderColor),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x3A, 255, 255, 255)),
-                BorderThickness = new Thickness(1),
                 SnapsToDevicePixels = true
             };
             var apps = (f.Children ?? new List<BarItem>()).Where(x => x.Kind == ItemKind.App).ToList();
@@ -45,8 +43,8 @@ namespace Lumo
                 return tile;
             }
 
-            double pad = Math.Max(2, size * 0.15), gap = Math.Max(1, size * 0.08);
-            double cell = Math.Max(4, (size - 2 - pad * 2 - gap) / 2);
+            double pad = Math.Max(2, size * 0.14), gap = Math.Max(1, size * 0.08);
+            double cell = Math.Max(4, (size - pad * 2 - gap) / 2);
             bool plus = apps.Count > 4 && cell >= 9;
             int shown = plus ? 3 : Math.Min(4, apps.Count);
 

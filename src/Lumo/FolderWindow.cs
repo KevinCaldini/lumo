@@ -228,8 +228,7 @@ namespace Lumo
             return new Size(w, h);
         }
 
-        static readonly Brush HoverBrush = new SolidColorBrush(Color.FromArgb(0x2A, 0x4C, 0xC2, 0xFF));
-        static readonly Brush HoverBorder = new SolidColorBrush(Color.FromArgb(0x40, 0x4C, 0xC2, 0xFF));
+        static readonly Brush HoverBrush = new SolidColorBrush(Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
 
         Border Cell(UIElement icon, string label)
         {
@@ -247,8 +246,8 @@ namespace Lumo
                 Background = Brushes.Transparent, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent,
                 Child = sp, Cursor = Cursors.Hand
             };
-            b.MouseEnter += (s, e) => { b.Background = HoverBrush; b.BorderBrush = HoverBorder; };
-            b.MouseLeave += (s, e) => { b.Background = Brushes.Transparent; b.BorderBrush = Brushes.Transparent; };
+            b.MouseEnter += (s, e) => b.Background = HoverBrush;
+            b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
             return b;
         }
 
