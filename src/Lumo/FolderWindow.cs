@@ -72,7 +72,9 @@ namespace Lumo
             Folder = folder;
             _renameOnOpen = rename;
             WindowStyle = WindowStyle.None;
-            AllowsTransparency = true;
+            // Janela comum (não "em camadas"): assim o recorte da janela também recorta o desfoque,
+            // e o desfoque fica ligado do começo ao fim, com a mesma cor.
+            AllowsTransparency = false;
             Background = Brushes.Transparent;
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
@@ -161,6 +163,10 @@ namespace Lumo
             Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref v, 4);
             v = Native.DWMWA_COLOR_NONE;
             Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_BORDER_COLOR, ref v, 4);
+            var m = new Native.MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+            Native.DwmExtendFrameIntoClientArea(_hwnd, ref m);
+            HideAll();                      // nada aparece até a animação começar
+            SetBlur(true);
         }
 
         // ------------------------------------------------------------------ cores
@@ -177,17 +183,11 @@ namespace Lumo
         }
 
         Color _tintColor = Color.FromRgb(0x1E, 0x1E, 0x1E);
-        bool _blurOn;
 
-        // Sem desfoque (durante a animação) o fundo fica um pouco mais fechado, para a troca não aparecer.
-        void UpdateTint() => _tint.Background = new SolidColorBrush(Color.FromArgb(_blurOn ? (byte)0xB4 : (byte)0xE6, _tintColor.R, _tintColor.G, _tintColor.B));
+        void UpdateTint() => _tint.Background = new SolidColorBrush(Color.FromArgb(0x96, _tintColor.R, _tintColor.G, _tintColor.B));
 
-        /// <summary>O desfoque do Windows pinta de preto toda parte transparente da janela,
-        /// então ele só fica ligado com o painel parado, cobrindo a janela inteira.</summary>
         void SetBlur(bool on)
         {
-            _blurOn = on;
-            UpdateTint();
             if (_hwnd == IntPtr.Zero) return;
             if (on) Native.SetAccent(_hwnd, Native.AccentState.EnableAcrylicBlurBehind, 0x01101010);
             else Native.SetAccent(_hwnd, Native.AccentState.Disabled, 0);
@@ -441,6 +441,23 @@ namespace Lumo
             _ps.ScaleY = Math.Max(0.01, r.Height / _to.Height);
             _pt.X = (r.X - _to.X) / _sc;
             _pt.Y = (r.Y - _to.Y) / _sc;
+            if (_hwnd == IntPtr.Zero) return;
+            var c = Rect.Intersect(r, _win);
+            IntPtr rgn;
+            if (c.IsEmpty || c.Width < 1 || c.Height < 1) rgn = Native.CreateRectRgn(0, 0, 0, 0);
+            else
+            {
+                int x1 = (int)Math.Round(c.X - _win.X), y1 = (int)Math.Round(c.Y - _win.Y);
+                int x2 = (int)Math.Round(c.Right - _win.X), y2 = (int)Math.Round(c.Bottom - _win.Y);
+                int d = (int)Math.Round(16 * _sc);
+                rgn = Native.CreateRoundRectRgn(x1, y1, x2 + 1, y2 + 1, d, d);
+            }
+            Native.SetWindowRgn(_hwnd, rgn, true);
+        }
+
+        void HideAll()
+        {
+            if (_hwnd != IntPtr.Zero) Native.SetWindowRgn(_hwnd, Native.CreateRectRgn(0, 0, 0, 0), true);
         }
 
         /// <summary>Painel parado no tamanho final: sem recorte, cantos do próprio Windows 11.</summary>
@@ -448,8 +465,9 @@ namespace Lumo
         {
             _ps.ScaleX = _ps.ScaleY = 1;
             _pt.X = _pt.Y = 0;
+            if (_hwnd == IntPtr.Zero) return;
+            Native.SetWindowRgn(_hwnd, IntPtr.Zero, true);
             SetCorners(true);
-            SetBlur(true);
         }
 
         void SetRect(Rect r)
@@ -509,7 +527,6 @@ namespace Lumo
             if (!_shown) { CloseNow(); return; }
             var a = App.Bar?.AnchorFor(Folder);
             if (a != null && a.Tile.Width > 0) _from = a.Tile;
-            SetBlur(false);
             SetCorners(false);
             Animate(false, CloseNow);
         }
