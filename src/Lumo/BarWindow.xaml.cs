@@ -102,13 +102,34 @@ namespace Lumo
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern int RegisterWindowMessage(string msg);
 
+        [DllImport("user32.dll")]
+        static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+
         IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             if (msg == Native.WM_WINDOWPOSCHANGING && S.Layer == BarLayer.DesktopOnly)
             {
+                // Fica logo acima da área de trabalho. Não usa "o fundo de tudo": depois do
+                // "Mostrar área de trabalho" o Windows sobe a área de trabalho para a frente e a barra
+                // ficaria escondida atrás dela ao rolar ou clicar.
                 var pos = Marshal.PtrToStructure<Native.WINDOWPOS>(lParam);
-                pos.hwndInsertAfter = Native.HWND_BOTTOM;
-                pos.flags &= ~Native.SWP_NOZORDER;
+                var host = Native.FindDesktopHost();
+                if (host != IntPtr.Zero)
+                {
+                    var above = GetWindow(host, 3 /*GW_HWNDPREV*/);
+                    // pula as janelas do próprio Lumo (ex.: a pasta aberta) e a própria barra
+                    if (above == _hwnd) pos.flags |= Native.SWP_NOZORDER;
+                    else
+                    {
+                        pos.hwndInsertAfter = above == IntPtr.Zero ? IntPtr.Zero /*HWND_TOP*/ : above;
+                        pos.flags &= ~Native.SWP_NOZORDER;
+                    }
+                }
+                else
+                {
+                    pos.hwndInsertAfter = Native.HWND_BOTTOM;
+                    pos.flags &= ~Native.SWP_NOZORDER;
+                }
                 Marshal.StructureToPtr(pos, lParam, false);
             }
             else if (msg == Native.WM_SETTINGCHANGE && wParam.ToInt32() == 0x2F /*SPI_SETWORKAREA*/)
