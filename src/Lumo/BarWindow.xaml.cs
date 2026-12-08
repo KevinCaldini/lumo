@@ -552,8 +552,12 @@ namespace Lumo
             slot.Root = root; slot.IconHost = host; slot.Img = visual; slot.Highlight = highlight;
 
             string tip = item.IsFolder ? FolderName(item) : string.IsNullOrWhiteSpace(item.Name) ? IconLoader.DisplayName(item.Path) : item.Name;
-            if (S.ShowTooltips) root.ToolTip = CenteredTip(tip);
-            ToolTipService.SetInitialShowDelay(root, 450);
+            if (S.ShowTooltips)
+            {
+                root.MouseEnter += (s, e) => ShowTipSoon(root, tip);
+                root.MouseLeave += (s, e) => HideTip();
+                root.PreviewMouseDown += (s, e) => HideTip();
+            }
 
             Point down = new Point(); bool pressed = false;
             root.MouseEnter += (s, e) => HoverIn(slot);
@@ -589,20 +593,73 @@ namespace Lumo
             return slot;
         }
 
-        /// <summary>Caixinha com o nome centralizada no ícone: embaixo da barra, ou em cima se não couber
-        /// (ou se a barra estiver na metade de baixo da tela). O Windows empurra para dentro perto da borda.</summary>
-        static System.Windows.Controls.ToolTip CenteredTip(string text)
+        // ------------------------------------------------------------------ nome ao passar o mouse
+        // Caixinha própria (o ToolTip padrão tem margens de sombra que tiram ela do centro).
+
+        System.Windows.Controls.Primitives.Popup _tip;
+        System.Windows.Controls.TextBlock _tipText;
+        DispatcherTimer _tipTimer;
+        FrameworkElement _tipTarget;
+        const double TipGap = 4;
+
+        void ShowTipSoon(FrameworkElement target, string text)
         {
-            var tt = new System.Windows.Controls.ToolTip { Content = text, Placement = System.Windows.Controls.Primitives.PlacementMode.Custom };
-            tt.CustomPopupPlacementCallback = (popup, target, offset) =>
+            if (_tip == null)
             {
-                double x = (target.Width - popup.Width) / 2;
-                double gap = Math.Max(4, popup.Height * 0.2);
-                var below = new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(x, target.Height + gap), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal);
-                var above = new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(x, -popup.Height - gap), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal);
-                return S.PositionY > 50 ? new[] { above, below } : new[] { below, above };
-            };
-            return tt;
+                _tipText = new System.Windows.Controls.TextBlock { FontSize = 12, Foreground = Brushes.White, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI") };
+                _tip = new System.Windows.Controls.Primitives.Popup
+                {
+                    AllowsTransparency = true, Placement = System.Windows.Controls.Primitives.PlacementMode.Custom,
+                    StaysOpen = true, IsHitTestVisible = false, Focusable = false,
+                    Child = new Border
+                    {
+                        Background = new SolidColorBrush(Color.FromRgb(0x2C, 0x2C, 0x2C)),
+                        BorderBrush = new SolidColorBrush(Color.FromArgb(0x28, 255, 255, 255)), BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(5), Padding = new Thickness(9, 5, 9, 6), Child = _tipText
+                    },
+                    CustomPopupPlacementCallback = (popup, targetSize, offset) =>
+                    {
+                        // tamanhos chegam em pixels; o espaço da barra também vai em pixels
+                        double k = VisualTreeHelper.GetDpi(this).DpiScaleY;
+                        double x = (targetSize.Width - popup.Width) / 2;
+                        double below = (BarBottomIn(_tipTarget) + TipGap) * k;
+                        double above = -(BarTopIn(_tipTarget) + TipGap) * k - popup.Height;
+                        var b = new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(x, below), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal);
+                        var a = new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(x, above), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal);
+                        return S.PositionY > 50 ? new[] { a, b } : new[] { b, a };
+                    }
+                };
+                _tipTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+                _tipTimer.Tick += (s, e) =>
+                {
+                    _tipTimer.Stop();
+                    if (_tipTarget == null || !_tipTarget.IsMouseOver) return;
+                    _tip.PlacementTarget = _tipTarget;
+                    _tip.IsOpen = true;
+                };
+            }
+            HideTip();
+            _tipTarget = target;
+            _tipText.Text = text;
+            _tipTimer.Start();
+        }
+
+        void HideTip()
+        {
+            _tipTimer?.Stop();
+            if (_tip != null) _tip.IsOpen = false;
+        }
+
+        /// <summary>Distância (DIP) do topo do atalho até a borda de baixo da barra.</summary>
+        double BarBottomIn(FrameworkElement target)
+        {
+            try { return ActualHeight - target.TranslatePoint(new Point(0, 0), this).Y; } catch { return target.ActualHeight; }
+        }
+
+        /// <summary>Distância (DIP) do topo da barra até o topo do atalho.</summary>
+        double BarTopIn(FrameworkElement target)
+        {
+            try { return target.TranslatePoint(new Point(0, 0), this).Y; } catch { return 0; }
         }
 
         ImageSource GetIcon(string path, int size)
