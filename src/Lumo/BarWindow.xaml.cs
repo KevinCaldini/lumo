@@ -552,9 +552,8 @@ namespace Lumo
             slot.Root = root; slot.IconHost = host; slot.Img = visual; slot.Highlight = highlight;
 
             string tip = item.IsFolder ? FolderName(item) : string.IsNullOrWhiteSpace(item.Name) ? IconLoader.DisplayName(item.Path) : item.Name;
-            if (S.ShowTooltips) root.ToolTip = tip;
+            if (S.ShowTooltips) root.ToolTip = CenteredTip(tip);
             ToolTipService.SetInitialShowDelay(root, 450);
-            ToolTipService.SetPlacement(root, S.PositionY > 50 ? System.Windows.Controls.Primitives.PlacementMode.Top : System.Windows.Controls.Primitives.PlacementMode.Bottom);
 
             Point down = new Point(); bool pressed = false;
             root.MouseEnter += (s, e) => HoverIn(slot);
@@ -588,6 +587,22 @@ namespace Lumo
             };
             root.MouseRightButtonUp += (s, e) => { e.Handled = true; if (item.IsFolder) ShowFolderMenu(item); else ShowItemMenu(slot); };
             return slot;
+        }
+
+        /// <summary>Caixinha com o nome centralizada no ícone: embaixo da barra, ou em cima se não couber
+        /// (ou se a barra estiver na metade de baixo da tela). O Windows empurra para dentro perto da borda.</summary>
+        static System.Windows.Controls.ToolTip CenteredTip(string text)
+        {
+            var tt = new System.Windows.Controls.ToolTip { Content = text, Placement = System.Windows.Controls.Primitives.PlacementMode.Custom };
+            tt.CustomPopupPlacementCallback = (popup, target, offset) =>
+            {
+                double x = (target.Width - popup.Width) / 2;
+                double gap = Math.Max(4, popup.Height * 0.2);
+                var below = new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(x, target.Height + gap), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal);
+                var above = new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(x, -popup.Height - gap), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal);
+                return S.PositionY > 50 ? new[] { above, below } : new[] { below, above };
+            };
+            return tt;
         }
 
         ImageSource GetIcon(string path, int size)
