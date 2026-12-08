@@ -629,11 +629,27 @@ namespace Lumo
 
         static DoubleAnimation Ease(double to, double ms) => new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
 
-        /// <summary>Posição (DIP, relativa à barra) do canto da caixinha centralizada no ícone.</summary>
-        (double x, double y) TipSpot(FrameworkElement target)
+        System.Windows.Controls.TextBlock _tipMeasureText;
+        Border _tipMeasure;
+
+        /// <summary>Tamanho que a caixinha vai ter com este nome (medido numa cópia fora da tela,
+        /// sem depender do nome que está aparecendo agora).</summary>
+        Size TipSize(string text)
         {
-            _tipBox.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var sz = _tipBox.DesiredSize;
+            if (_tipMeasure == null)
+            {
+                _tipMeasureText = new System.Windows.Controls.TextBlock { FontSize = _tipText.FontSize, FontFamily = _tipText.FontFamily };
+                _tipMeasure = new Border { Padding = _tipBox.Padding, Child = _tipMeasureText };
+            }
+            _tipMeasureText.Text = text;
+            _tipMeasure.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return _tipMeasure.DesiredSize;
+        }
+
+        /// <summary>Posição (DIP, relativa à barra) do canto da caixinha centralizada no ícone.</summary>
+        (double x, double y) TipSpot(FrameworkElement target, string text)
+        {
+            var sz = TipSize(text);
             double cx = target.TranslatePoint(new Point(target.ActualWidth / 2, 0), this).X;
             bool up = S.PositionY > 50;
             return (cx - sz.Width / 2, up ? -TipGap - sz.Height : ActualHeight + TipGap);
@@ -650,7 +666,7 @@ namespace Lumo
                 // aparece: sobe 4 px e acende
                 _tipText.BeginAnimation(OpacityProperty, null); _tipText.Opacity = 1;
                 _tipText.Text = text;
-                var (x, y) = TipSpot(target);
+                var (x, y) = TipSpot(target, text);
                 _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, null);
                 _tip.HorizontalOffset = x; _tip.VerticalOffset = y;
                 _tipBox.BeginAnimation(OpacityProperty, null); _tipBox.Opacity = 0;
@@ -662,20 +678,18 @@ namespace Lumo
             }
             // troca de ícone: a caixinha desliza até o novo ícone; o nome antigo some antes do novo aparecer
             _tipBox.BeginAnimation(OpacityProperty, Ease(1, 100));
+            // posição final já calculada com a largura do nome novo
+            var (nx, ny) = TipSpot(target, text);
+            _tip.VerticalOffset = ny;
+            _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, Ease(nx, 160));
             var fadeOut = Ease(0, 70);
             fadeOut.Completed += (s, e) =>
             {
                 if (_tipTarget != target) return;
                 _tipText.Text = text;
-                var (nx, ny) = TipSpot(target);
-                _tip.VerticalOffset = ny;
-                _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, Ease(nx, 120));
                 _tipText.BeginAnimation(OpacityProperty, Ease(1, 110));
             };
             _tipText.BeginAnimation(OpacityProperty, fadeOut);
-            // já começa a andar enquanto o nome antigo some
-            double cx = target.TranslatePoint(new Point(target.ActualWidth / 2, 0), this).X;
-            _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, Ease(cx - _tipBox.ActualWidth / 2, 160));
         }
 
         void FadeTipOut()
