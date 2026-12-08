@@ -602,67 +602,100 @@ namespace Lumo
         FrameworkElement _tipTarget;
         const double TipGap = 4;
 
-        void ShowTipSoon(FrameworkElement target, string text)
+        System.Windows.Controls.Border _tipBox;
+        TranslateTransform _tipMove;
+
+        void EnsureTip()
         {
-            if (_tip == null)
+            if (_tip != null) return;
+            _tipText = new System.Windows.Controls.TextBlock { FontSize = 12, Foreground = Brushes.White, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI") };
+            _tipMove = new TranslateTransform();
+            // igual à dica do Windows 11: grafite, sem borda, cantos levemente arredondados
+            _tipBox = new Border
             {
-                _tipText = new System.Windows.Controls.TextBlock { FontSize = 12, Foreground = Brushes.White, FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI") };
-                _tip = new System.Windows.Controls.Primitives.Popup
-                {
-                    AllowsTransparency = true, Placement = System.Windows.Controls.Primitives.PlacementMode.Custom,
-                    StaysOpen = true, IsHitTestVisible = false, Focusable = false,
-                    // igual à dica do Windows 11: grafite, sem borda, cantos levemente arredondados
-                    Child = _tipBox = new Border
-                    {
-                        Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B)),
-                        CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 8, 6, 8), Child = _tipText, Opacity = 0
-                    },
-                    CustomPopupPlacementCallback = (popup, targetSize, offset) =>
-                    {
-                        // tamanhos chegam em pixels; o espaço da barra também vai em pixels
-                        double k = VisualTreeHelper.GetDpi(this).DpiScaleY;
-                        double x = (targetSize.Width - popup.Width) / 2;
-                        double below = (BarBottomIn(_tipTarget) + TipGap) * k;
-                        double above = -(BarTopIn(_tipTarget) + TipGap) * k - popup.Height;
-                        var b = new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(x, below), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal);
-                        var a = new System.Windows.Controls.Primitives.CustomPopupPlacement(new Point(x, above), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal);
-                        return S.PositionY > 50 ? new[] { a, b } : new[] { b, a };
-                    }
-                };
-                _tipTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
-                _tipTimer.Tick += (s, e) => { _tipTimer.Stop(); FadeTip(false); };
-            }
-            _tipTimer.Stop();   // veio de outro ícone: troca na hora, sem piscar
-            bool visible = _tip.IsOpen && _tipBox.Opacity > 0.05;
-            _tipTarget = target;
-            _tipText.Text = text;
-            _tip.PlacementTarget = target;
-            if (_tip.IsOpen) _tip.IsOpen = false;
-            _tip.IsOpen = true;
-            if (visible) { _tipBox.BeginAnimation(OpacityProperty, null); _tipBox.Opacity = 1; }
-            else FadeTip(true);
+                Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B)),
+                CornerRadius = new CornerRadius(4), Padding = new Thickness(8), Child = _tipText, Opacity = 0,
+                RenderTransform = _tipMove
+            };
+            _tip = new System.Windows.Controls.Primitives.Popup
+            {
+                AllowsTransparency = true, Placement = System.Windows.Controls.Primitives.PlacementMode.Relative,
+                PlacementTarget = this, StaysOpen = true, IsHitTestVisible = false, Focusable = false,
+                Child = _tipBox
+            };
+            _tipTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) };
+            _tipTimer.Tick += (s, e) => { _tipTimer.Stop(); FadeTipOut(); };
         }
 
-        System.Windows.Controls.Border _tipBox;
+        static DoubleAnimation Ease(double to, double ms) => new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
 
-        void FadeTip(bool show)
+        /// <summary>Posição (DIP, relativa à barra) do canto da caixinha centralizada no ícone.</summary>
+        (double x, double y) TipSpot(FrameworkElement target)
         {
-            var a = new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(show ? 110 : 120)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            if (!show) a.Completed += (s, e) => { if (_tipBox.Opacity < 0.05 && _tip != null) _tip.IsOpen = false; };
+            _tipBox.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var sz = _tipBox.DesiredSize;
+            double cx = target.TranslatePoint(new Point(target.ActualWidth / 2, 0), this).X;
+            bool up = S.PositionY > 50;
+            return (cx - sz.Width / 2, up ? -TipGap - sz.Height : ActualHeight + TipGap);
+        }
+
+        void ShowTipSoon(FrameworkElement target, string text)
+        {
+            EnsureTip();
+            _tipTimer.Stop();
+            bool visible = _tip.IsOpen && _tipBox.Opacity > 0.05;
+            _tipTarget = target;
+            if (!visible)
+            {
+                // aparece: sobe 4 px e acende
+                _tipText.BeginAnimation(OpacityProperty, null); _tipText.Opacity = 1;
+                _tipText.Text = text;
+                var (x, y) = TipSpot(target);
+                _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, null);
+                _tip.HorizontalOffset = x; _tip.VerticalOffset = y;
+                _tipBox.BeginAnimation(OpacityProperty, null); _tipBox.Opacity = 0;
+                _tipMove.Y = S.PositionY > 50 ? 4 : -4;
+                _tip.IsOpen = true;
+                _tipBox.BeginAnimation(OpacityProperty, Ease(1, 170));
+                _tipMove.BeginAnimation(TranslateTransform.YProperty, Ease(0, 200));
+                return;
+            }
+            // troca de ícone: a caixinha desliza até o novo ícone; o nome antigo some antes do novo aparecer
+            _tipBox.BeginAnimation(OpacityProperty, Ease(1, 100));
+            var fadeOut = Ease(0, 70);
+            fadeOut.Completed += (s, e) =>
+            {
+                if (_tipTarget != target) return;
+                _tipText.Text = text;
+                var (nx, ny) = TipSpot(target);
+                _tip.VerticalOffset = ny;
+                _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, Ease(nx, 120));
+                _tipText.BeginAnimation(OpacityProperty, Ease(1, 110));
+            };
+            _tipText.BeginAnimation(OpacityProperty, fadeOut);
+            // já começa a andar enquanto o nome antigo some
+            double cx = target.TranslatePoint(new Point(target.ActualWidth / 2, 0), this).X;
+            _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, Ease(cx - _tipBox.ActualWidth / 2, 160));
+        }
+
+        void FadeTipOut()
+        {
+            var a = Ease(0, 140);
+            a.Completed += (s, e) => { if (_tipBox.Opacity < 0.05 && !_tipTimer.IsEnabled) _tip.IsOpen = false; };
             _tipBox.BeginAnimation(OpacityProperty, a);
         }
 
         void HideTip(bool now)
         {
             if (_tip == null) return;
+            _tipTimer.Stop();
             if (now)
             {
-                _tipTimer.Stop();
                 _tipBox.BeginAnimation(OpacityProperty, null);
                 _tipBox.Opacity = 0;
                 _tip.IsOpen = false;
             }
-            else { _tipTimer.Stop(); _tipTimer.Start(); }
+            else _tipTimer.Start();
         }
 
         /// <summary>Distância (DIP) do topo do atalho até a borda de baixo da barra.</summary>
