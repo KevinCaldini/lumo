@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Wpf.Ui.Controls;
 using Image = System.Windows.Controls.Image;
@@ -34,6 +35,9 @@ namespace Lumo
 
         IntPtr _hwnd;
         readonly Border _tint, _outline;
+        Image _bgImage;
+        Canvas _bgHost;
+        Rect _band;   // área da tela fotografada (pixels)
         readonly Grid _content;
         readonly Grid _panel;
         readonly ScaleTransform _ps = new ScaleTransform();
@@ -72,9 +76,9 @@ namespace Lumo
             Folder = folder;
             _renameOnOpen = rename;
             WindowStyle = WindowStyle.None;
-            // Janela comum (não "em camadas"): assim o recorte da janela também recorta o desfoque,
-            // e o desfoque fica ligado do começo ao fim, com a mesma cor.
-            AllowsTransparency = false;
+            // Sem o desfoque do Windows (ele pinta de preto o que fica fora do painel durante a animação).
+            // O vidro desfocado é feito pelo próprio Lumo: uma foto do fundo, desfocada, sob a cor da pasta.
+            AllowsTransparency = true;
             Background = Brushes.Transparent;
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = false;
@@ -136,6 +140,11 @@ namespace Lumo
             _panel = new Grid { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, RenderTransformOrigin = new Point(0, 0) };
             var tg = new TransformGroup(); tg.Children.Add(_ps); tg.Children.Add(_pt);
             _panel.RenderTransform = tg;
+            _bgImage = new Image { Stretch = Stretch.Fill, IsHitTestVisible = false };
+            RenderOptions.SetBitmapScalingMode(_bgImage, BitmapScalingMode.HighQuality);
+            _bgHost = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
+            _bgHost.Children.Add(_bgImage);
+            _panel.Children.Add(_bgHost);
             _panel.Children.Add(_tint);
             _panel.Children.Add(_content);
             _panel.Children.Add(_outline);
@@ -163,10 +172,6 @@ namespace Lumo
             Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref v, 4);
             v = Native.DWMWA_COLOR_NONE;
             Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_BORDER_COLOR, ref v, 4);
-            var m = new Native.MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-            Native.DwmExtendFrameIntoClientArea(_hwnd, ref m);
-            HideAll();                      // nada aparece até a animação começar
-            SetBlur(true);
         }
 
         // ------------------------------------------------------------------ cores
@@ -177,21 +182,22 @@ namespace Lumo
             double lum = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
             double mix = lum > 0.8 ? 0.10 : lum < 0.25 ? 0.5 : 0.24;
             byte R(byte a, byte b) => (byte)Math.Round(a + (b - a) * mix);
-            var baseC = Color.FromRgb(0x1E, 0x1E, 0x1E);
+            var baseC = BarWindow.ParseColor(S.EffectiveStyle(S.CurrentRow).BackgroundColor, Color.FromRgb(0x20, 0x20, 0x20));
             _tintColor = Color.FromRgb(R(baseC.R, c.R), R(baseC.G, c.G), R(baseC.B, c.B));
             UpdateTint();
         }
 
         Color _tintColor = Color.FromRgb(0x1E, 0x1E, 0x1E);
 
-        void UpdateTint() => _tint.Background = new SolidColorBrush(Color.FromArgb(0x96, _tintColor.R, _tintColor.G, _tintColor.B));
-
-        void SetBlur(bool on)
+        void UpdateTint()
         {
-            if (_hwnd == IntPtr.Zero) return;
-            if (on) Native.SetAccent(_hwnd, Native.AccentState.EnableAcrylicBlurBehind, 0x01101010);
-            else Native.SetAccent(_hwnd, Native.AccentState.Disabled, 0);
+            // mesma transparência da barra, com um mínimo para o texto continuar legível
+            var st = S.EffectiveStyle(S.CurrentRow);
+            double t = Math.Clamp(st.Transparency, 0, 100) / 100.0;
+            byte a = (byte)Math.Clamp(Math.Round(255 * Math.Pow(1 - t, 2.2)), 0x70, 0xD0);
+            _tint.Background = new SolidColorBrush(Color.FromArgb(a, _tintColor.R, _tintColor.G, _tintColor.B));
         }
+
 
         // ------------------------------------------------------------------ conteúdo e tamanho
 
@@ -424,13 +430,14 @@ namespace Lumo
             SetRect(_win);
             _panel.Width = _content.Width; _panel.Height = _content.Height;
             _panel.Margin = new Thickness(0);
-        }
-
-        void SetCorners(bool dwmRound)
-        {
-            if (_hwnd == IntPtr.Zero) return;
-            int v = dwmRound ? 2 : Native.DWMWCP_DONOTROUND;
-            Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref v, 4);
+            _panel.Clip = new RectangleGeometry(new Rect(0, 0, _content.Width, _content.Height), 8, 8);
+            _bgHost.Width = _content.Width; _bgHost.Height = _content.Height;
+            if (!_band.IsEmpty)
+            {
+                Canvas.SetLeft(_bgImage, (_band.X - _to.X) / _sc);
+                Canvas.SetTop(_bgImage, (_band.Y - _to.Y) / _sc);
+                _bgImage.Width = _band.Width / _sc; _bgImage.Height = _band.Height / _sc;
+            }
         }
 
         /// <summary>Desenha o painel ocupando o retângulo r (pixels) e recorta a janela nele.
@@ -441,23 +448,6 @@ namespace Lumo
             _ps.ScaleY = Math.Max(0.01, r.Height / _to.Height);
             _pt.X = (r.X - _to.X) / _sc;
             _pt.Y = (r.Y - _to.Y) / _sc;
-            if (_hwnd == IntPtr.Zero) return;
-            var c = Rect.Intersect(r, _win);
-            IntPtr rgn;
-            if (c.IsEmpty || c.Width < 1 || c.Height < 1) rgn = Native.CreateRectRgn(0, 0, 0, 0);
-            else
-            {
-                int x1 = (int)Math.Round(c.X - _win.X), y1 = (int)Math.Round(c.Y - _win.Y);
-                int x2 = (int)Math.Round(c.Right - _win.X), y2 = (int)Math.Round(c.Bottom - _win.Y);
-                int d = (int)Math.Round(16 * _sc);
-                rgn = Native.CreateRoundRectRgn(x1, y1, x2 + 1, y2 + 1, d, d);
-            }
-            Native.SetWindowRgn(_hwnd, rgn, true);
-        }
-
-        void HideAll()
-        {
-            if (_hwnd != IntPtr.Zero) Native.SetWindowRgn(_hwnd, Native.CreateRectRgn(0, 0, 0, 0), true);
         }
 
         /// <summary>Painel parado no tamanho final: sem recorte, cantos do próprio Windows 11.</summary>
@@ -465,10 +455,50 @@ namespace Lumo
         {
             _ps.ScaleX = _ps.ScaleY = 1;
             _pt.X = _pt.Y = 0;
-            if (_hwnd == IntPtr.Zero) return;
-            Native.SetWindowRgn(_hwnd, IntPtr.Zero, true);
-            SetCorners(true);
         }
+
+        /// <summary>Fotografa a faixa da tela onde a pasta abre e desfoca (vidro fosco feito pelo Lumo).</summary>
+        void CaptureBackdrop(BarWindow.FolderAnchor a)
+        {
+            try
+            {
+                var wa = a.WorkArea;
+                double maxH = (HeaderH + 2 + AppSettings.MaxFolderRows * CellH + Pad) * _sc + 2;
+                bool down = _to.Top >= a.Bar.Bottom;
+                double top = down ? _to.Top : Math.Max(wa.Top, _to.Bottom - maxH);
+                double bottom = down ? Math.Min(wa.Bottom, _to.Top + maxH) : _to.Bottom;
+                var band = new Rect(wa.Left, top, wa.Width, Math.Max(1, bottom - top));
+                int w = (int)band.Width, h = (int)band.Height;
+                if (w < 2 || h < 2) return;
+                using var bmp = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+                using (var g = System.Drawing.Graphics.FromImage(bmp))
+                    g.CopyFromScreen((int)band.X, (int)band.Y, 0, 0, new System.Drawing.Size(w, h));
+                var hbm = bmp.GetHbitmap();
+                BitmapSource src;
+                try { src = Imaging.CreateBitmapSourceFromHBitmap(hbm, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); }
+                finally { DeleteObject(hbm); }
+                // reduz bastante e desfoca: fica leve e com cara de acrílico
+                const double k = 0.125;
+                var small = new TransformedBitmap(src, new ScaleTransform(k, k));
+                int sw = small.PixelWidth, sh = small.PixelHeight, pad = 8;
+                var dv = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 6, KernelType = System.Windows.Media.Effects.KernelType.Gaussian } };
+                using (var dc = dv.RenderOpen())
+                {
+                    // bordas repetidas para o desfoque não escurecer os cantos
+                    dc.DrawImage(small, new Rect(-pad, -pad, sw + pad * 2, sh + pad * 2));
+                    dc.DrawImage(small, new Rect(0, 0, sw, sh));
+                }
+                var rtb = new RenderTargetBitmap(sw, sh, 96, 96, PixelFormats.Pbgra32);
+                rtb.Render(dv);
+                rtb.Freeze();
+                _bgImage.Source = rtb;
+                _band = band;
+            }
+            catch (Exception ex) { App.Log(ex); _band = Rect.Empty; }
+        }
+
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        static extern bool DeleteObject(IntPtr h);
 
         void SetRect(Rect r)
         {
@@ -482,17 +512,17 @@ namespace Lumo
         {
             _from = a.Tile;
             _sc = a.Scale <= 0 ? 1 : a.Scale;
-            _tint.Opacity = 0; _outline.Opacity = 0;
-            Show();
-            SetCorners(false);
+            _tint.Opacity = 0; _outline.Opacity = 0; _bgHost.Opacity = 0;
             _to = Place(a);
+            CaptureBackdrop(a);            // antes de a janela aparecer
+            Show();
             LayoutWindow();
             Frame(_from);
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (_closing) return;
                 _shown = true;
-                _tint.Opacity = 1; _outline.Opacity = 1;
+                _tint.Opacity = 1; _outline.Opacity = 1; _bgHost.Opacity = 1;
                 Activate();
                 Animate(true, () => { FrameFinal(); if (_renameOnOpen) StartRename(); });
             }), DispatcherPriority.Render);
@@ -527,7 +557,6 @@ namespace Lumo
             if (!_shown) { CloseNow(); return; }
             var a = App.Bar?.AnchorFor(Folder);
             if (a != null && a.Tile.Width > 0) _from = a.Tile;
-            SetCorners(false);
             Animate(false, CloseNow);
         }
 
