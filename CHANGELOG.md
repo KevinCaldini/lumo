@@ -1,5 +1,10 @@
 # Notas de atualização do Lumo
 
+## 1.6.0
+- Novo: tema claro. Em Configurações > Sistema > Tema do Lumo dá para escolher Automático (igual ao Windows), Claro ou Escuro. No Automático, o Lumo troca sozinho junto com o Windows.
+- No tema claro, configurações, menus e dicas ficam claros, com texto cinza-escuro suave. A barra com a cor padrão também fica clara.
+- Corrigido: o ícone de "Adicionar divisor" no menu do botão direito estava torto e menor que os outros.
+
 ## 1.5.1
 - Corrigido: a barra sumia ao rolar ou clicar nela depois de usar "Mostrar área de trabalho" do Windows. Agora ela fica sempre logo acima da área de trabalho.
 

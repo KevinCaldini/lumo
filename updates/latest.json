@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
-  "file": "Lumo-Instalador-1.5.1.exe",
-  "sha256": "d940ba25d8690383933ffbcd2b8eb4ad390a61e1f21e6ac376dbbc9994575a7e",
-  "notes": "- Corrigido: a barra sumia depois de usar \"Mostrar área de trabalho\""
+  "version": "1.6.0",
+  "file": "Lumo-Instalador-1.6.0.exe",
+  "sha256": "491ea39f651f31829449964128613a71b17268f036ed7db3686dcfe1568f6f3e",
+  "notes": "- Novo: tema claro (Automático, Claro ou Escuro)\n- Corrigido: ícone de Adicionar divisor no menu"
 }
