@@ -35,13 +35,16 @@ namespace Lumo
             ("items", "Atalhos", SymbolRegular.AppFolder24, "#FFC83D"),
             ("folders", "Pastas", SymbolRegular.Folder24, "#F7B731"),
             ("layout", "Tamanho e posição", SymbolRegular.ResizeLarge24, "#60A5FA"),
-            ("system", "Sistema", SymbolRegular.Settings24, "#B4B4B4"),
+            ("system", "Sistema", SymbolRegular.Settings24, "#9A9A9A"),
         };
 
         public SettingsWindow()
         {
             InitializeComponent();
             _instance = this;
+            Action onTheme = () => Dispatcher.BeginInvoke(new Action(Build));
+            Theme.Changed += onTheme;
+            Closed += (s2, e2) => Theme.Changed -= onTheme;
             Closed += (s, e) => { if (_instance == this) _instance = null; App.SaveSettings(); };
 
             _applyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
@@ -237,7 +240,7 @@ namespace Lumo
                 {
                     Width = 18, Height = 18, Margin = new Thickness(2), Cursor = System.Windows.Input.Cursors.Hand,
                     ToolTip = sw, Padding = new Thickness(0), BorderThickness = new Thickness(1),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(0x60, 255, 255, 255)),
+                    BorderBrush = new SolidColorBrush(Theme.Edge(0x60)),
                     Background = new SolidColorBrush(BarWindow.ParseColor(sw, Colors.Black)),
                     Template = SwatchTemplate()
                 };
@@ -344,13 +347,13 @@ namespace Lumo
             StyleSlider("Margem interna", "Espaço entre os ícones e a borda da barra.", SymbolRegular.ResizeLarge24, nameof(BarStyle.Padding), 0, 60, " px");
             StyleToggle("Fundo ao passar o mouse", "Mostra um quadradinho claro atrás do ícone, como na barra de tarefas.", SymbolRegular.Lightbulb24, nameof(BarStyle.HoverHighlight));
             SubHeader("Divisores");
-            StyleCombo("Estilo do divisor", null, SymbolRegular.LayoutRowTwo24, nameof(BarStyle.DividerStyle), new (DividerStyle, string)[]
+            StyleCombo("Estilo do divisor", null, SymbolRegular.DividerTall24, nameof(BarStyle.DividerStyle), new (DividerStyle, string)[]
             {
                 (DividerStyle.Gap, "Espaço vazio"),
                 (DividerStyle.Line, "Linha"),
                 (DividerStyle.Dot, "Pontinho"),
             });
-            StyleSlider("Largura do divisor", null, SymbolRegular.LayoutRowTwo24, nameof(BarStyle.DividerWidth), 4, 200, " px");
+            StyleSlider("Largura do divisor", null, SymbolRegular.DividerTall24, nameof(BarStyle.DividerWidth), 4, 200, " px");
         }
 
         void BuildAnim()
@@ -425,7 +428,7 @@ namespace Lumo
                 sp.Children.Add(SmallBtn(SymbolRegular.Delete24, "Apagar linha", S.Rows.Count > 1, () => DeleteRow(idx)));
 
                 string desc = row.Items.Count(x => x.Kind == ItemKind.App) + " atalho(s)" + (row.Overridden.Count > 0 ? "  •  design personalizado" : "  •  segue o design geral") + (idx == S.CurrentRow ? "  •  aparecendo agora" : "");
-                Card("Linha " + (i + 1), desc, SymbolRegular.TextBulletList24, sp);
+                Card("Linha " + (i + 1), desc, SymbolRegular.TextBulletListLtr24, sp);
             }
             var add = new Button { Content = "Nova linha", Icon = new SymbolIcon { Symbol = SymbolRegular.Add24 }, Appearance = ControlAppearance.Primary, Margin = new Thickness(0, 10, 0, 0) };
             add.Click += (s, e) => { App.Bar?.AddRow(); Build(); };
@@ -523,7 +526,7 @@ namespace Lumo
                     icon = src != null ? new System.Windows.Controls.Image { Source = src, Width = 24, Height = 24 } : new SymbolIcon { Symbol = SymbolRegular.Apps24 };
                 }
                 else if (it.IsFolder) icon = FolderIcon(it);
-                else icon = new SymbolIcon { Symbol = SymbolRegular.LayoutRowTwo24 };
+                else icon = new SymbolIcon { Symbol = SymbolRegular.DividerTall24 };
 
                 var head = new StackPanel();
                 head.Children.Add(new TextBlock { Text = it.Kind == ItemKind.Divider ? "Divisor" : (string.IsNullOrWhiteSpace(it.Name) ? (it.IsFolder ? "Pasta" : "(sem nome)") : it.Name), FontSize = 14 });
@@ -553,7 +556,7 @@ namespace Lumo
                     Apply(); Build();
                 }
             };
-            var addDiv = new Button { Content = "Adicionar divisor", Icon = new SymbolIcon { Symbol = SymbolRegular.LayoutRowTwo24 }, Margin = new Thickness(8, 0, 0, 0) };
+            var addDiv = new Button { Content = "Adicionar divisor", Icon = new SymbolIcon { Symbol = SymbolRegular.DividerTall24 }, Margin = new Thickness(8, 0, 0, 0) };
             addDiv.Click += (s, e) => { S.Rows[_itemsRow].Items.Add(new BarItem { Kind = ItemKind.Divider }); Apply(); Build(); };
             var addFolder = new Button { Content = "Adicionar pasta", Icon = new SymbolIcon { Symbol = SymbolRegular.FolderAdd24 }, Margin = new Thickness(8, 0, 0, 0) };
             addFolder.Click += (s, e) => { S.Rows[_itemsRow].Items.Add(NewFolder()); Apply(); Build(); };
@@ -574,7 +577,7 @@ namespace Lumo
             {
                 Width = 26, Height = 26, CornerRadius = new CornerRadius(7),
                 Background = BarWindow.FolderFill(f.FolderColor), BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x50, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(Theme.Edge(0x50)),
                 Child = new SymbolIcon { Symbol = SymbolRegular.Folder24, Filled = true, FontSize = 15, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
             };
         }
@@ -597,7 +600,7 @@ namespace Lumo
                 {
                     Width = 20, Height = 20, Margin = new Thickness(2), Cursor = System.Windows.Input.Cursors.Hand, ToolTip = label, Padding = new Thickness(0),
                     BorderThickness = new Thickness(sel ? 2 : 1),
-                    BorderBrush = sel ? (Brush)TryFindResource("AccentFillColorDefaultBrush") ?? Brushes.DeepSkyBlue : new SolidColorBrush(Color.FromArgb(0x60, 255, 255, 255)),
+                    BorderBrush = sel ? (Brush)TryFindResource("AccentFillColorDefaultBrush") ?? Brushes.DeepSkyBlue : new SolidColorBrush(Theme.Edge(0x60)),
                     Background = new SolidColorBrush(BarWindow.ParseColor(hex, Colors.White)),
                     Template = SwatchTemplate()
                 };
@@ -711,6 +714,9 @@ namespace Lumo
         void BuildSystem()
         {
             Header("Sistema");
+            Card("Tema do Lumo", "Cores das configurações, dos menus e das dicas. Automático segue o modo claro ou escuro do Windows.", SymbolRegular.DarkTheme24,
+                Combo(new (AppThemeMode, string)[] { (AppThemeMode.Auto, "Automático (igual ao Windows)"), (AppThemeMode.Light, "Claro"), (AppThemeMode.Dark, "Escuro") },
+                    S.AppTheme, v => { S.AppTheme = v; App.SaveSettings(); Theme.Apply(); }));
             Card("Iniciar com o Windows", "Abre o Lumo automaticamente quando você liga o PC.", SymbolRegular.Power24, Toggle(AutoStart.IsEnabled(), v => { S.StartWithWindows = v; AutoStart.Set(v); _saveTimer.Stop(); _saveTimer.Start(); }));
             Card("Ícone perto do relógio", "Ícone na bandeja do sistema para abrir as configurações ou sair.", SymbolRegular.Apps24, Toggle(S.TrayIcon, v => { S.TrayIcon = v; Apply(false); }));
             Card("Mostrar nome ao passar o mouse", null, SymbolRegular.Info24, Toggle(S.ShowTooltips, v => { S.ShowTooltips = v; Apply(); }));

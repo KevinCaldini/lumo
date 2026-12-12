@@ -18,6 +18,7 @@ namespace Lumo
     public enum IntroAnim { None, Fade, SlideDown, SlideUp, Pop }
     public enum RowTransition { Slide, Fade, None }
     public enum ItemKind { App, Divider, Folder }
+    public enum AppThemeMode { Auto, Light, Dark }
     public enum DotShape { Circle, Square, RoundedSquare, Diamond, Triangle, Star, Hexagon, Pill }
 
     public class BarItem
@@ -45,7 +46,8 @@ namespace Lumo
     public class BarStyle
     {
         public BarTheme Theme { get; set; } = BarTheme.Acrylic;
-        public string BackgroundColor { get; set; } = "#202020";
+        public const string DefaultColor = "#202020";
+        public string BackgroundColor { get; set; } = DefaultColor;
         public int Transparency { get; set; } = 45;          // 0 = opaco, 100 = totalmente transparente
         public int CornerRoundness { get; set; } = 40;       // % do raio máximo
         public bool ShowBorder { get; set; } = true;
@@ -143,6 +145,7 @@ namespace Lumo
         public bool StartWithWindows { get; set; } = false;
         public bool TrayIcon { get; set; } = true;
         public bool AutoUpdate { get; set; } = true;
+        public AppThemeMode AppTheme { get; set; } = AppThemeMode.Auto;
 
         public BarStyle EffectiveStyle(int rowIndex)
         {

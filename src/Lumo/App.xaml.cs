@@ -40,7 +40,8 @@ namespace Lumo
 
             bool firstRun = !File.Exists(Store.FilePath);
             Settings = Store.Load();
-            Wpf.Ui.Appearance.ApplicationThemeManager.Apply(Wpf.Ui.Appearance.ApplicationTheme.Dark);
+            Theme.Apply();
+            Theme.Changed += () => { Bar?.ApplySettings(); FolderWindow.Current?.Refresh(); };
 
             Bar = new BarWindow();
             Bar.Show();

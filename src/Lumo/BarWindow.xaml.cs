@@ -324,9 +324,18 @@ namespace Lumo
             return _noiseBrush;
         }
 
+        /// <summary>Cor dos detalhes por cima da barra (divisor, destaque, contorno): escura quando a barra é clara.</summary>
+        static Color Ink(BarStyle st, byte a)
+        {
+            var c = ParseColor(Theme.BarColor(st.BackgroundColor), Color.FromRgb(32, 32, 32));
+            double lum = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255;
+            bool light = lum > 0.6 && (st.Theme == BarTheme.Solid || st.Transparency < 70);
+            return light ? Color.FromArgb((byte)Math.Min(255, a * 1.1), 0, 0, 0) : Color.FromArgb(a, 255, 255, 255);
+        }
+
         void ApplyLook()
         {
-            var c = ParseColor(_st.BackgroundColor, Color.FromRgb(32, 32, 32));
+            var c = ParseColor(Theme.BarColor(_st.BackgroundColor), Color.FromRgb(32, 32, 32));
             // Transparência: curva não linear para o controle ter efeito visível em toda a faixa
             // (uma camada escura por cima do desfoque cobre muito rápido se for linear).
             double t = Math.Clamp(_st.Transparency, 0, 100) / 100.0;
@@ -352,7 +361,7 @@ namespace Lumo
             else Sheen.Background = null;
 
             Outline.BorderBrush = _st.ShowBorder
-                ? new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * Math.Clamp(_st.BorderOpacity, 0, 100) / 100.0), 255, 255, 255))
+                ? new SolidColorBrush(Ink(_st, (byte)Math.Round(255 * Math.Clamp(_st.BorderOpacity, 0, 100) / 100.0)))
                 : null;
 
             // Texto do aviso em cor legível
@@ -366,7 +375,7 @@ namespace Lumo
         void ApplyBackdrop()
         {
             if (_hwnd == IntPtr.Zero) return;
-            var c = ParseColor(_st.BackgroundColor, Color.FromRgb(32, 32, 32));
+            var c = ParseColor(Theme.BarColor(_st.BackgroundColor), Color.FromRgb(32, 32, 32));
             uint bgr = (uint)(c.B << 16 | c.G << 8 | c.R);
             if (UsesBlur) Native.SetAccent(_hwnd, Native.AccentState.EnableAcrylicBlurBehind, 0x01000000 | bgr);
             else Native.SetAccent(_hwnd, Native.AccentState.Disabled, 0);
@@ -500,10 +509,10 @@ namespace Lumo
             switch (st.DividerStyle)
             {
                 case DividerStyle.Line:
-                    g.Children.Add(new Rectangle { Width = 1, Height = st.IconSize * 0.62, Fill = new SolidColorBrush(Color.FromArgb(0x55, 255, 255, 255)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                    g.Children.Add(new Rectangle { Width = 1, Height = st.IconSize * 0.62, Fill = new SolidColorBrush(Ink(st, 0x55)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
                     break;
                 case DividerStyle.Dot:
-                    g.Children.Add(new Ellipse { Width = 4, Height = 4, Fill = new SolidColorBrush(Color.FromArgb(0x88, 255, 255, 255)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                    g.Children.Add(new Ellipse { Width = 4, Height = 4, Fill = new SolidColorBrush(Ink(st, 0x88)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
                     break;
             }
             g.MouseRightButtonUp += (s, e) =>
@@ -527,7 +536,7 @@ namespace Lumo
             var highlight = new Border
             {
                 Width = hl, Height = hl, CornerRadius = new CornerRadius(hl * 0.22),
-                Background = new SolidColorBrush(Color.FromArgb(0x22, 255, 255, 255)),
+                Background = new SolidColorBrush(Ink(st, 0x22)),
                 Opacity = 0, IsHitTestVisible = false,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
             };
@@ -626,6 +635,14 @@ namespace Lumo
         System.Windows.Controls.Border _tipBox;
         TranslateTransform _tipMove;
 
+        void ColorTip()
+        {
+            _tipText.Foreground = Theme.IsLight ? new SolidColorBrush(Color.FromRgb(0x2E, 0x2E, 0x2E)) : Brushes.White;
+            _tipBox.Background = new SolidColorBrush(Theme.IsLight ? Color.FromRgb(0xF9, 0xF9, 0xF9) : Color.FromRgb(0x2B, 0x2B, 0x2B));
+            _tipBox.BorderThickness = new Thickness(Theme.IsLight ? 1 : 0);
+            _tipBox.BorderBrush = new SolidColorBrush(Color.FromArgb(0x1F, 0, 0, 0));
+        }
+
         void EnsureTip()
         {
             if (_tip != null) return;
@@ -689,6 +706,7 @@ namespace Lumo
             {
                 // aparece: sobe 4 px e acende
                 _tipText.BeginAnimation(OpacityProperty, null); _tipText.Opacity = 1;
+                ColorTip();
                 _tipText.Text = text;
                 var (x, y) = TipSpot(target, text);
                 _tip.BeginAnimation(System.Windows.Controls.Primitives.Popup.HorizontalOffsetProperty, null);
@@ -1004,7 +1022,7 @@ namespace Lumo
             double big = 7 * sc, small = 4.5 * sc;
             double cx = DotsWidth / 2.0, cy = h / 2.0;
             double gap = Math.Max(big + 4, Math.Min(Math.Max(14, big + 6), h / 4));
-            var col = ParseColor(S.DotColor, Colors.White);
+            var col = ParseColor(Theme.DotColor(S.DotColor), Colors.White);
             int cur = S.CurrentRow;
             var dotsGroup = new Canvas();
             for (int i = cur - 1; i <= cur + 1; i++)
@@ -1048,7 +1066,7 @@ namespace Lumo
         void AddCommonMenuItems(ContextMenu cm)
         {
             cm.Items.Add(Mi("Adicionar aplicativo…", SymbolRegular.Add24, () => OpenPicker(-1)));
-            cm.Items.Add(Mi("Adicionar divisor", SymbolRegular.LayoutRowTwo24, () => AddDivider(-1)));
+            cm.Items.Add(Mi("Adicionar divisor", SymbolRegular.DividerTall24, () => AddDivider(-1)));
             cm.Items.Add(Mi("Nova pasta", SymbolRegular.FolderAdd24, () => AddFolder(-1, null)));
             cm.Items.Add(Mi("Nova linha", SymbolRegular.RowTriple24, AddRow));
             cm.Items.Add(new Separator());
@@ -1063,7 +1081,7 @@ namespace Lumo
             cm.Items.Add(Mi("Configurações", SymbolRegular.Settings24, () => App.Current.OpenSettings()));
             cm.Items.Add(new Separator());
             cm.Items.Add(Mi("Adicionar aplicativo…", SymbolRegular.Add24, () => OpenPicker(-1)));
-            cm.Items.Add(Mi("Adicionar divisor", SymbolRegular.LayoutRowTwo24, () => AddDivider(-1)));
+            cm.Items.Add(Mi("Adicionar divisor", SymbolRegular.DividerTall24, () => AddDivider(-1)));
             cm.Items.Add(Mi("Nova pasta", SymbolRegular.FolderAdd24, () => AddFolder(-1, null)));
             cm.Items.Add(Mi("Nova linha", SymbolRegular.RowTriple24, AddRow));
             cm.Items.Add(new Separator());
@@ -1083,7 +1101,7 @@ namespace Lumo
             cm.Items.Add(new Separator());
             if (idx > 0) cm.Items.Add(Mi("Mover para a esquerda", SymbolRegular.ArrowLeft24, () => MoveItem(item, idx - 1)));
             if (idx < items.Count - 1) cm.Items.Add(Mi("Mover para a direita", SymbolRegular.ArrowRight24, () => MoveItem(item, idx + 1)));
-            cm.Items.Add(Mi("Adicionar divisor depois", SymbolRegular.LayoutRowTwo24, () => AddDivider(idx + 1)));
+            cm.Items.Add(Mi("Adicionar divisor depois", SymbolRegular.DividerTall24, () => AddDivider(idx + 1)));
             {
                 var fm = new MenuItem { Header = "Colocar em uma pasta", Icon = new SymbolIcon { Symbol = SymbolRegular.Folder24 } };
                 fm.Items.Add(Mi("Nova pasta", SymbolRegular.FolderAdd24, () => AddFolder(idx, item)));

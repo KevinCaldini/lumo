@@ -23,10 +23,10 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="#0FFFFFFF" />
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource LumoNavHover}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="#15FFFFFF" />
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource LumoNavSelected}" />
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -68,7 +68,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <DockPanel Grid.Column="0" Margin="12,4,6,10">
-                <Border DockPanel.Dock="Top" CornerRadius="8" Padding="10,12" Margin="0,0,0,10" Background="#0AFFFFFF">
+                <Border DockPanel.Dock="Top" CornerRadius="8" Padding="10,12" Margin="0,0,0,10" Background="{DynamicResource LumoHeaderCard}">
                     <StackPanel Orientation="Horizontal">
                         <Image Source="pack://application:,,,/Assets/lumo.png" Width="44" Height="44" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" />
                         <StackPanel VerticalAlignment="Center">
