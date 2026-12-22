@@ -1,5 +1,9 @@
 # Notas de atualização do Lumo
 
+## 1.6.2
+- Mais segurança nas atualizações: antes de instalar uma versão nova, o Lumo confere de novo se o arquivo é exatamente o publicado no GitHub.
+- Mais segurança na instalação: o .NET baixado pelo instalador só é executado se tiver a assinatura digital da Microsoft.
+
 ## 1.6.1
 - Corrigido: o fundo da barra sumia por um instante ao trocar de linha com a rodinha do mouse, deixando ver o que estava atrás (por exemplo, a neve animada do Utilo).
 

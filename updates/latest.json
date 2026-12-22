@@ -1,6 +1,6 @@
 {
-  "version": "1.6.1",
-  "file": "Lumo-Instalador-1.6.1.exe",
-  "sha256": "8acaa07018cbf95d0e9456f838ea7f2985e8021cf29c1533e8be71a37be25ae2",
-  "notes": "- Corrigido: o fundo da barra sumia por um instante ao trocar de linha"
+  "version": "1.6.2",
+  "file": "Lumo-Instalador-1.6.2.exe",
+  "sha256": "d9dd1b2d523d1c51f5a55705772662297c31d9447ba38022b3ee9cee4f12f636",
+  "notes": "- Mais segurança nas atualizações e na instalação do .NET"
 }
