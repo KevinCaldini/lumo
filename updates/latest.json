@@ -1,6 +1,6 @@
 {
-  "version": "1.6.0",
-  "file": "Lumo-Instalador-1.6.0.exe",
-  "sha256": "491ea39f651f31829449964128613a71b17268f036ed7db3686dcfe1568f6f3e",
-  "notes": "- Novo: tema claro (Automático, Claro ou Escuro)\n- Corrigido: ícone de Adicionar divisor no menu"
+  "version": "1.6.1",
+  "file": "Lumo-Instalador-1.6.1.exe",
+  "sha256": "8acaa07018cbf95d0e9456f838ea7f2985e8021cf29c1533e8be71a37be25ae2",
+  "notes": "- Corrigido: o fundo da barra sumia por um instante ao trocar de linha"
 }

@@ -1,5 +1,8 @@
 # Notas de atualização do Lumo
 
+## 1.6.1
+- Corrigido: o fundo da barra sumia por um instante ao trocar de linha com a rodinha do mouse, deixando ver o que estava atrás (por exemplo, a neve animada do Utilo).
+
 ## 1.6.0
 - Novo: tema claro. Em Configurações > Sistema > Tema do Lumo dá para escolher Automático (igual ao Windows), Claro ou Escuro. No Automático, o Lumo troca sozinho junto com o Windows.
 - No tema claro, configurações, menus e dicas ficam claros, com texto cinza-escuro suave. A barra com a cor padrão também fica clara.
