@@ -122,6 +122,7 @@ namespace Lumo
         public static async Task<bool> DownloadAsync(UpdateInfo info)
         {
             if (Ready != null && Ready.Version == info.Version) return true;
+            if (string.IsNullOrEmpty(info.Sha256)) { Log($"versão {info.Version} sem SHA-256 publicado, não baixada"); return false; }
             try
             {
                 var dir = Path.Combine(Path.GetTempPath(), "Lumo-atualizacao");
@@ -134,7 +135,6 @@ namespace Lumo
                     using var fs = File.Create(tmp);
                     await resp.Content.CopyToAsync(fs);
                 }
-                if (!string.IsNullOrEmpty(info.Sha256))
                 {
                     using var fs = File.OpenRead(tmp);
                     var hash = Convert.ToHexString(SHA256.HashData(fs));
@@ -166,10 +166,24 @@ namespace Lumo
         {
             var info = Ready;
             if (info?.LocalFile == null || !File.Exists(info.LocalFile)) return false;
+            if (string.IsNullOrEmpty(info.Sha256)) { Log("versão sem SHA-256 publicado, não instalada"); return false; }
             try
             {
-                App.SaveSettings();
-                Process.Start(new ProcessStartInfo(info.LocalFile, "/S /UPDATE") { UseShellExecute = true, Verb = "runas" });
+                // O arquivo fica na pasta temporária, onde outros programas podem escrever.
+                // Antes de rodar como administrador: trava o arquivo contra escrita, troca e
+                // exclusão, confere o SHA-256 de novo e só solta a trava depois de iniciar.
+                using (var lockFs = new FileStream(info.LocalFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    var hash = Convert.ToHexString(SHA256.HashData(lockFs));
+                    if (!hash.Equals(info.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Log("instalador mudou depois de baixado, não instalado");
+                        Ready = null;
+                        return false;
+                    }
+                    App.SaveSettings();
+                    Process.Start(new ProcessStartInfo(info.LocalFile, "/S /UPDATE") { UseShellExecute = true, Verb = "runas" });
+                }
                 return true;
             }
             catch (Exception ex)

@@ -73,14 +73,26 @@ Section "Lumo" SecMain
   FindClose $0
   ${If} $1 == ""
     DetailPrint "Baixando o .NET 10 Desktop Runtime da Microsoft (cerca de 55 MB)..."
-    nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=3072; $$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe' -OutFile '$TEMP\lumo-dotnet10.exe'"`
+    ; baixa numa pasta que só administradores podem alterar (não na pasta temporária do usuário)
+    CreateDirectory "$INSTDIR\_runtime"
+    StrCpy $4 "$INSTDIR\_runtime\dotnet10-desktop.exe"
+    Delete $4
+    nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=3072; $$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe' -OutFile '$4'"`
     Pop $2
-    ${If} ${FileExists} "$TEMP\lumo-dotnet10.exe"
-      DetailPrint "Instalando o .NET 10 Desktop Runtime..."
-      ExecWait '"$TEMP\lumo-dotnet10.exe" /install /quiet /norestart' $3
-      Delete "$TEMP\lumo-dotnet10.exe"
+    ${If} ${FileExists} $4
+      ; só executa se a assinatura digital for válida e da Microsoft
+      nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "$$s = Get-AuthenticodeSignature -LiteralPath '$4'; if ($$s.Status -eq 'Valid' -and $$s.SignerCertificate.Subject -match 'O=Microsoft Corporation') { exit 0 } else { exit 1 }"`
+      Pop $5
+      ${If} $5 == "0"
+        DetailPrint "Instalando o .NET 10 Desktop Runtime..."
+        ExecWait '"$4" /install /quiet /norestart' $3
+      ${Else}
+        MessageBox MB_ICONEXCLAMATION "O instalador do .NET baixado não tem a assinatura da Microsoft e não foi executado. Instale manualmente em: https://dotnet.microsoft.com/download/dotnet/10.0 (opção .NET Desktop Runtime x64)." /SD IDOK
+      ${EndIf}
+      Delete $4
+      RMDir "$INSTDIR\_runtime"
     ${Else}
-      MessageBox MB_ICONEXCLAMATION "Não consegui baixar o .NET 10 Desktop Runtime. Verifique a internet ou instale manualmente em: https://dotnet.microsoft.com/download/dotnet/10.0 (opção .NET Desktop Runtime x64)."
+      MessageBox MB_ICONEXCLAMATION "Não consegui baixar o .NET 10 Desktop Runtime. Verifique a internet ou instale manualmente em: https://dotnet.microsoft.com/download/dotnet/10.0 (opção .NET Desktop Runtime x64)." /SD IDOK
     ${EndIf}
   ${EndIf}
 
