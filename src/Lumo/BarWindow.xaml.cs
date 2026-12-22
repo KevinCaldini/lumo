@@ -67,9 +67,13 @@ namespace Lumo
             Drop += OnDrop;
             ItemsHost.MouseMove += (s, e) => { _mouseX = e.GetPosition(ItemsHost).X; if (_st?.Hover == HoverAnim.Magnify) StartRendering(); };
             ItemsHost.MouseLeave += (s, e) => { _mouseX = double.NaN; if (_st?.Hover == HoverAnim.Magnify) StartRendering(); };
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => ApplySettings(false)));
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => { ForgetWindowState(); ApplySettings(false); }));
+            IsVisibleChanged += (s, e) => { if (IsVisible) ForgetWindowState(); };
             DpiChanged += (s, e) => Dispatcher.BeginInvoke(new Action(() => PositionWindow()), DispatcherPriority.Background);
         }
+
+        /// <summary>Esquece o que já foi aplicado na janela, para reaplicar tudo na próxima vez.</summary>
+        void ForgetWindowState() { _accentKey = null; _lastCornerPref = -1; _rgnClearedFor = (-1, -1); _lastRect = default; }
 
         void SaveSoon() { _saveTimer.Stop(); _saveTimer.Start(); }
 
@@ -213,6 +217,10 @@ namespace Lumo
 
         double _scale = 1;
         int _pxW, _pxH;
+        (int, int, int, int) _lastRect;
+        int _lastCornerPref = -1;
+        (int, int) _rgnClearedFor = (-1, -1);
+        string _accentKey;
 
         public void PositionWindow()
         {
@@ -239,7 +247,14 @@ namespace Lumo
             int x = wa.Left + (int)Math.Round((wa.Width - pxW) * Math.Clamp(S.PositionX, 0, 100) / 100.0);
             int y = wa.Top + (int)Math.Round((wa.Height - pxH) * Math.Clamp(S.PositionY, 0, 100) / 100.0);
 
-            Native.SetWindowPos(_hwnd, IntPtr.Zero, x, y, pxW, pxH, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+            // Só mexe na janela quando a posição ou o tamanho mudam de verdade:
+            // reposicionar a cada troca de linha fazia o Windows recompor o fundo à toa.
+            var rect = (x, y, pxW, pxH);
+            if (rect != _lastRect)
+            {
+                Native.SetWindowPos(_hwnd, IntPtr.Zero, x, y, pxW, pxH, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+                _lastRect = rect;
+            }
             _pxW = pxW; _pxH = pxH;
             ApplyRegion();
             ScheduleRegion();
@@ -285,7 +300,12 @@ namespace Lumo
         void ApplyRegion()
         {
             if (_pxW <= 0 || _hwnd == IntPtr.Zero) return;
-            Native.SetWindowRgn(_hwnd, IntPtr.Zero, true);
+            // Tirar a região força o Windows a redesenhar a janela inteira; faz isso só quando o tamanho muda.
+            if (_rgnClearedFor != (_pxW, _pxH))
+            {
+                Native.SetWindowRgn(_hwnd, IntPtr.Zero, true);
+                _rgnClearedFor = (_pxW, _pxH);
+            }
             CornerRadius cr;
             int pref;
             if (UsesBlur)
@@ -298,7 +318,11 @@ namespace Lumo
                 pref = Native.DWMWCP_DONOTROUND;
                 cr = new CornerRadius(RadiusPx() / _scale);
             }
-            Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, 4);
+            if (pref != _lastCornerPref)
+            {
+                Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, 4);
+                _lastCornerPref = pref;
+            }
             Tint.CornerRadius = cr; Noise.CornerRadius = cr; Sheen.CornerRadius = cr; Outline.CornerRadius = cr;
         }
 
@@ -377,8 +401,15 @@ namespace Lumo
             if (_hwnd == IntPtr.Zero) return;
             var c = ParseColor(Theme.BarColor(_st.BackgroundColor), Color.FromRgb(32, 32, 32));
             uint bgr = (uint)(c.B << 16 | c.G << 8 | c.R);
-            if (UsesBlur) Native.SetAccent(_hwnd, Native.AccentState.EnableAcrylicBlurBehind, 0x01000000 | bgr);
-            else Native.SetAccent(_hwnd, Native.AccentState.Disabled, 0);
+            // Reaplicar o desfoque faz o Windows descartar e recriar o fundo desfocado: por um quadro
+            // a barra fica sem fundo e o que está atrás (ex.: neve animada) aparece. Só reaplica se mudou.
+            string key = UsesBlur ? "blur:" + bgr : "off";
+            if (key != _accentKey)
+            {
+                if (UsesBlur) Native.SetAccent(_hwnd, Native.AccentState.EnableAcrylicBlurBehind, 0x01000000 | bgr);
+                else Native.SetAccent(_hwnd, Native.AccentState.Disabled, 0);
+                _accentKey = key;
+            }
             ScheduleRegion();
         }
 
